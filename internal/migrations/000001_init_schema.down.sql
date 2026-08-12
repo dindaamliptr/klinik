@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS pembayaran;
+DROP TABLE IF EXISTS tagihan;
+DROP TABLE IF EXISTS kunjungan_detail;
+DROP TABLE IF EXISTS kunjungan;
+DROP TABLE IF EXISTS antrian;
+DROP TABLE IF EXISTS jadwal_dokter;
+DROP TABLE IF EXISTS dokter;
+DROP TABLE IF EXISTS poliklinik;
+DROP TABLE IF EXISTS users;
+
+DROP TYPE IF EXISTS hari_enum;
+DROP TYPE IF EXISTS tagihan_status;
+DROP TYPE IF EXISTS antrian_status;
+DROP TYPE IF EXISTS user_role;

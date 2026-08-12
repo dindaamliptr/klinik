@@ -1,0 +1,432 @@
+openapi: 3.0.3
+info:
+  title: Sistem Antrian Klinik API
+  description: |
+    REST API untuk manajemen antrian klinik: registrasi & login pasien/admin,
+    master data poliklinik/dokter/jadwal, pengambilan nomor antrian, checkout
+    kunjungan (diagnosa + rincian layanan + tagihan), dan pembayaran tagihan.
+  version: "1.0.0"
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development
+tags:
+  - name: auth
+  - name: poliklinik
+  - name: dokter
+  - name: jadwal
+  - name: antrian
+  - name: tagihan
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nama: { type: string }
+        email: { type: string }
+        role: { type: string, enum: [admin, pasien] }
+        no_telepon: { type: string }
+        created_at: { type: string, format: date-time }
+    Poliklinik:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nama: { type: string }
+        deskripsi: { type: string }
+    Dokter:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nama: { type: string }
+        no_str: { type: string }
+        poliklinik_id: { type: string, format: uuid }
+    JadwalDokter:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        dokter_id: { type: string, format: uuid }
+        poliklinik_id: { type: string, format: uuid }
+        hari: { type: string, enum: [senin, selasa, rabu, kamis, jumat, sabtu, minggu] }
+        jam_mulai: { type: string, example: "08:00" }
+        jam_selesai: { type: string, example: "12:00" }
+        kuota: { type: integer }
+    Antrian:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nomor_antrian: { type: integer }
+        pasien_id: { type: string, format: uuid }
+        jadwal_id: { type: string, format: uuid }
+        dokter_id: { type: string, format: uuid }
+        poliklinik_id: { type: string, format: uuid }
+        tanggal: { type: string, format: date }
+        status: { type: string, enum: [menunggu, dipanggil, selesai, batal] }
+    Tagihan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kunjungan_id: { type: string, format: uuid }
+        total: { type: number, format: float }
+        status: { type: string, enum: [belum_bayar, lunas] }
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Registrasi akun pasien baru
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, email, password]
+              properties:
+                nama: { type: string }
+                email: { type: string }
+                password: { type: string, minLength: 8 }
+                no_telepon: { type: string }
+      responses:
+        "201":
+          description: Berhasil registrasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/User" }
+        "400": { description: Input tidak valid, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "409": { description: Email sudah terdaftar, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login dan mendapatkan JWT access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: Berhasil login
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      access_token: { type: string }
+                      token_type: { type: string, example: Bearer }
+                      user: { $ref: "#/components/schemas/User" }
+        "401": { description: Kredensial salah, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /poliklinik:
+    get:
+      tags: [poliklinik]
+      summary: Daftar poliklinik (publik)
+      security: []
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [poliklinik]
+      summary: Buat poliklinik baru (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama]
+              properties:
+                nama: { type: string }
+                deskripsi: { type: string }
+      responses:
+        "201": { description: Created }
+        "403": { description: Forbidden }
+
+  /poliklinik/{id}:
+    get:
+      tags: [poliklinik]
+      summary: Detail poliklinik (publik)
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+        "404": { description: Not found }
+    put:
+      tags: [poliklinik]
+      summary: Ubah poliklinik (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama]
+              properties: { nama: { type: string }, deskripsi: { type: string } }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [poliklinik]
+      summary: Hapus poliklinik (admin, soft delete)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: No Content }
+
+  /dokter:
+    get:
+      tags: [dokter]
+      summary: Daftar dokter (publik, bisa difilter poliklinik_id)
+      security: []
+      parameters:
+        - name: poliklinik_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [dokter]
+      summary: Tambah dokter baru (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, no_str, poliklinik_id]
+              properties:
+                nama: { type: string }
+                no_str: { type: string }
+                poliklinik_id: { type: string, format: uuid }
+      responses:
+        "201": { description: Created }
+
+  /dokter/{id}:
+    get:
+      tags: [dokter]
+      summary: Detail dokter (publik)
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [dokter]
+      summary: Ubah dokter (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [dokter]
+      summary: Hapus dokter (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: No Content }
+
+  /jadwal:
+    get:
+      tags: [jadwal]
+      summary: Daftar jadwal dokter (publik, bisa difilter dokter_id)
+      security: []
+      parameters:
+        - name: dokter_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [jadwal]
+      summary: Tambah jadwal dokter (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dokter_id, hari, jam_mulai, jam_selesai, kuota]
+              properties:
+                dokter_id: { type: string, format: uuid }
+                hari: { type: string, enum: [senin, selasa, rabu, kamis, jumat, sabtu, minggu] }
+                jam_mulai: { type: string, example: "08:00" }
+                jam_selesai: { type: string, example: "12:00" }
+                kuota: { type: integer, example: 20 }
+      responses:
+        "201": { description: Created }
+
+  /jadwal/{id}:
+    get:
+      tags: [jadwal]
+      summary: Detail jadwal (publik)
+      security: []
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [jadwal]
+      summary: Ubah jadwal (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [jadwal]
+      summary: Hapus jadwal (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: No Content }
+
+  /antrian/ambil:
+    post:
+      tags: [antrian]
+      summary: "[Transaksi kompleks #1] Ambil nomor antrian baru (pasien)"
+      description: >
+        Mengunci baris jadwal dan menghitung nomor urut berikutnya secara atomik
+        sehingga aman dari race condition saat banyak pasien mengambil nomor bersamaan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jadwal_id, tanggal]
+              properties:
+                jadwal_id: { type: string, format: uuid }
+                tanggal: { type: string, format: date, example: "2026-08-20" }
+      responses:
+        "201":
+          description: Nomor antrian berhasil didapat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: "#/components/schemas/Antrian" } }
+        "409": { description: Kuota jadwal sudah penuh }
+
+  /antrian/saya:
+    get:
+      tags: [antrian]
+      summary: Riwayat antrian milik pasien yang sedang login
+      responses:
+        "200": { description: OK }
+
+  /antrian:
+    get:
+      tags: [antrian]
+      summary: Daftar semua antrian (admin), bisa difilter tanggal/poliklinik_id/status
+      parameters:
+        - { name: tanggal, in: query, schema: { type: string, format: date } }
+        - { name: poliklinik_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [menunggu, dipanggil, selesai, batal] } }
+      responses:
+        "200": { description: OK }
+
+  /antrian/{id}:
+    get:
+      tags: [antrian]
+      summary: Detail antrian (pemilik atau admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+        "403": { description: Forbidden }
+
+  /antrian/{id}/panggil:
+    put:
+      tags: [antrian]
+      summary: Panggil pasien berikutnya (admin) - status menunggu -> dipanggil
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+        "409": { description: Status saat ini tidak mengizinkan aksi ini }
+
+  /antrian/{id}/batal:
+    put:
+      tags: [antrian]
+      summary: Batalkan antrian (pemilik atau admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+
+  /antrian/{id}/checkout:
+    post:
+      tags: [antrian]
+      summary: "[Transaksi kompleks #2] Checkout kunjungan (admin)"
+      description: >
+        Dalam satu transaksi database: mencatat diagnosa & catatan kunjungan,
+        menyimpan rincian tiap layanan/tindakan (multi-item), menghitung total
+        tagihan dari seluruh item, membuat tagihan, dan menandai antrian selesai.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                catatan: { type: string }
+                diagnosa: { type: string }
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [nama_layanan, jumlah, harga_satuan]
+                    properties:
+                      nama_layanan: { type: string, example: "Konsultasi Dokter" }
+                      jumlah: { type: integer, example: 1 }
+                      harga_satuan: { type: number, example: 75000 }
+      responses:
+        "201": { description: Kunjungan & tagihan berhasil dibuat }
+        "409": { description: Antrian belum berstatus 'dipanggil' }
+
+  /tagihan/{id}:
+    get:
+      tags: [tagihan]
+      summary: Detail tagihan (admin)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK }
+
+  /tagihan/{id}/bayar:
+    post:
+      tags: [tagihan]
+      summary: "[Transaksi kompleks tambahan] Proses pembayaran tagihan (admin)"
+      description: >
+        Mengunci baris tagihan agar tidak diproses dua kali secara bersamaan (double payment),
+        mencatat riwayat pembayaran, lalu menandai tagihan lunas -- seluruhnya dalam satu transaksi.
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [metode, jumlah_bayar]
+              properties:
+                metode: { type: string, enum: [tunai, debit, kredit, qris, transfer] }
+                jumlah_bayar: { type: number }
+      responses:
+        "200": { description: Pembayaran berhasil }
+        "409": { description: Tagihan sudah lunas atau jumlah bayar kurang }
