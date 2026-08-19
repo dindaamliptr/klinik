@@ -1,11 +1,12 @@
 # Sistem Antrian Klinik API
 
-REST API backend untuk manajemen antrian klinik, dibangun dengan **Go** + **Gin** + **PostgreSQL**.
+REST API backend untuk manajemen antrian klinik, dibangun dengan **Go** + **Gin** + **MySQL**.
 Dibuat untuk memenuhi ketentuan final project: autentikasi & otorisasi berbasis role, CRUD,
-transaksi kompleks, unit/integration/E2E testing, dokumentasi API, dan siap deploy lewat Docker.
+transaksi kompleks, dokumentasi API, dan siap deploy lewat Docker.
 
 ## Daftar isi
 
+- [Tujuan, masalah, dan manfaat](#tujuan-masalah-dan-manfaat)
 - [Tech stack](#tech-stack)
 - [Fitur](#fitur)
 - [Arsitektur & struktur folder](#arsitektur--struktur-folder)
@@ -14,9 +15,45 @@ transaksi kompleks, unit/integration/E2E testing, dokumentasi API, dan siap depl
 - [Menjalankan dengan Docker](#menjalankan-dengan-docker)
 - [Testing](#testing)
 - [Dokumentasi API](#dokumentasi-api)
-- [Performance testing (k6)](#performance-testing-k6)
 - [Deploy ke server](#deploy-ke-server)
 - [Akun default](#akun-default)
+
+## Tujuan, masalah, dan manfaat
+
+### Tujuan
+
+Menggantikan proses antrian klinik yang biasanya masih manual (kertas/nomor fisik atau
+grup chat) dengan satu sistem terpusat: pasien mendaftar dan mengambil nomor antrian
+secara online untuk jadwal dokter tertentu, petugas memanggil dan mencatat hasil
+kunjungan (diagnosa + layanan yang diberikan), lalu tagihan yang muncul dari kunjungan
+tersebut bisa langsung dibayar dan tercatat lunas — semuanya lewat satu API yang sama.
+
+### Masalah yang ingin diselesaikan
+
+- **Nomor antrian bentrok/dobel** saat banyak pasien mendaftar bersamaan pada jadwal yang
+  sama — sistem manual (kertas, nomor urut lisan) rawan human error saat ramai.
+- **Kuota per jadwal tidak terjaga** — tanpa penguncian di level data, dua request yang
+  datang di saat nyaris bersamaan bisa sama-sama "lolos" walau kuota sudah penuh.
+- **Data kunjungan, layanan, dan tagihan terpisah-pisah** (dicatat manual di buku/Excel
+  berbeda), sehingga sulit direkonsiliasi dan rawan selisih saat penagihan.
+- **Tidak ada pembedaan akses** antara pasien dan petugas — siapa saja bisa mengubah data
+  master (poliklinik/dokter/jadwal) atau melihat data pasien lain.
+- **Tagihan berpotensi dibayar dua kali** (double payment) kalau tidak ada mekanisme kunci
+  saat proses pembayaran diproses bersamaan.
+
+### Manfaat
+
+- **Pasien**: bisa mengambil nomor antrian dari jarak jauh, tahu statusnya (menunggu/
+  dipanggil/selesai) tanpa harus menunggu fisik di klinik, dan riwayat kunjungan/tagihan
+  tersimpan rapi lewat akun sendiri.
+- **Petugas/admin klinik**: satu alur kerja untuk memanggil pasien, mencatat diagnosa dan
+  rincian layanan, hingga menerbitkan tagihan — tanpa pindah-pindah aplikasi atau
+  mencocokkan catatan manual.
+- **Klinik secara keseluruhan**: data poliklinik, dokter, jadwal, antrian, kunjungan, dan
+  keuangan (tagihan/pembayaran) tersimpan konsisten di satu database MySQL yang sama,
+  dengan transaksi yang dikunci (`SELECT ... FOR UPDATE`) sehingga nomor antrian tidak
+  pernah dobel/melebihi kuota dan tagihan tidak bisa dibayar dua kali walau diakses
+  banyak pengguna secara bersamaan.
 
 ## Tech stack
 
@@ -24,13 +61,11 @@ transaksi kompleks, unit/integration/E2E testing, dokumentasi API, dan siap depl
 | --------------- | ------------------------------------- |
 | Bahasa          | Go 1.25+                              |
 | HTTP framework  | [Gin](https://github.com/gin-gonic/gin) |
-| Database        | PostgreSQL 14+                        |
-| DB driver       | [pgx/v5](https://github.com/jackc/pgx) (pgxpool) |
+| Database        | MySQL 8.0+                            |
+| DB driver       | [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql) (lewat `database/sql`) |
 | Migrasi         | [golang-migrate](https://github.com/golang-migrate/migrate) (di-embed ke binary) |
 | Auth            | JWT ([golang-jwt/jwt/v5](https://github.com/golang-jwt/jwt)) + bcrypt |
-| Testing         | testify, `net/http/httptest`          |
 | Dokumentasi API | OpenAPI 3.0 (`docs/openapi.yaml`) + Swagger UI |
-| Load testing    | [k6](https://k6.io)                   |
 | Deployment      | Docker & docker-compose               |
 
 ## Fitur
@@ -41,33 +76,32 @@ membayar tagihan tersebut.
 
 ### Autentikasi & otorisasi
 
-- `POST /api/v1/auth/register` — registrasi pasien (role `pasien` otomatis)
-- `POST /api/v1/auth/login` — login, mengembalikan JWT
+- `POST /auth/register` — registrasi pasien (role `pasien` otomatis)
+- `POST /auth/login` — login, mengembalikan JWT
 - Role `admin` (petugas klinik) dan `pasien`, ditegakkan lewat middleware `RequireRole`
 - Akun `admin` hanya dibuat lewat seed migration, tidak lewat endpoint publik
 
 ### CRUD
 
-1. **Poliklinik** — `GET/POST /api/v1/poliklinik`, `GET/PUT/DELETE /api/v1/poliklinik/:id` (soft delete)
-2. **Dokter** & **Jadwal Dokter** — `GET/POST /api/v1/dokter`, `GET/POST /api/v1/jadwal`, dst.
+1. **Poliklinik** — `GET/POST /poliklinik`, `GET/PUT/DELETE /poliklinik/:id` (soft delete)
+2. **Dokter** & **Jadwal Dokter** — `GET/POST /dokter`, `GET/POST /jadwal`, dst.
 
 ### Transaksi kompleks
 
-1. **Ambil Nomor Antrian** — `POST /api/v1/antrian/ambil`
+1. **Ambil Nomor Antrian** — `POST /antrian/ambil`
    Mengunci baris `jadwal_dokter` (`SELECT ... FOR UPDATE`) sebagai mutex per-jadwal,
    menghitung nomor urut berikutnya, dan menyisipkan baris antrian — seluruhnya dalam
    satu transaksi DB. Ini mencegah dua pasien mendapat nomor yang sama atau melebihi
-   kuota saat request datang bersamaan (dibuktikan lewat test konkurensi, lihat
-   [Testing](#testing)).
+   kuota saat request datang bersamaan.
    Implementasi: [`internal/repository/antrian_repository.go`](internal/repository/antrian_repository.go)
 
-2. **Checkout Kunjungan** — `POST /api/v1/antrian/:id/checkout`
+2. **Checkout Kunjungan** — `POST /antrian/:id/checkout`
    Dalam satu transaksi: mengunci antrian, mencatat diagnosa/catatan kunjungan,
    menyimpan rincian tiap layanan/tindakan (multi-item, mirip keranjang belanja saat
    checkout), menghitung total dari seluruh item, membuat tagihan, dan menandai
    antrian selesai.
 
-3. **(Bonus) Pembayaran Tagihan** — `POST /api/v1/tagihan/:id/bayar`
+3. **(Bonus) Pembayaran Tagihan** — `POST /tagihan/:id/bayar`
    Mengunci baris tagihan agar tidak diproses dua kali (double payment), mencatat
    riwayat pembayaran, lalu menandai tagihan lunas.
 
@@ -80,28 +114,27 @@ Clean architecture sederhana: `handler` (HTTP) → `service` (business logic) �
 ```
 cmd/api/                 entrypoint (main.go)
 internal/
-  app/                   perakit router+handler+service+repository (dipakai main.go & e2e test)
+  app/                   perakit router+handler+service+repository (dipakai main.go)
   config/                baca environment variable
-  database/              koneksi pgxpool + runner migrasi
+  database/              koneksi database/sql (MySQL) + runner migrasi
   migrations/            berkas SQL migrasi (di-embed lewat go:embed)
   model/                 struct domain
-  repository/            akses data + 3 transaksi kompleks (pgx transaction)
+  repository/            akses data + 3 transaksi kompleks (database/sql, SELECT...FOR UPDATE)
   service/                business logic, validasi, JWT
   handler/               HTTP handler (Gin)
   middleware/             JWT auth, RBAC, logger, recovery, CORS
   router/                 route table
-  testutil/                helper integration/E2E test (buka DB uji, migrasi, truncate)
-e2e/                      end-to-end test lewat HTTP sungguhan
 docs/                     OpenAPI spec + Swagger UI
-k6/                       skrip performance test
 ```
 
 ## Skema database
 
 Tabel utama: `users`, `poliklinik`, `dokter`, `jadwal_dokter`, `antrian`, `kunjungan`,
-`kunjungan_detail`, `tagihan`, `pembayaran`. Lihat
+`kunjungan_detail`, `tagihan`, `pembayaran`. Seluruh primary key memakai `BIGINT
+AUTO_INCREMENT` (integer, bukan UUID). Lihat
 [`internal/migrations/000001_init_schema.up.sql`](internal/migrations/000001_init_schema.up.sql)
-untuk definisi lengkap (kolom, tipe enum, foreign key, index, constraint).
+untuk definisi lengkap (kolom, tipe `ENUM`, foreign key, index, constraint) — sintaks
+sudah spesifik MySQL (mis. `ENGINE=InnoDB`, `ON UPDATE CURRENT_TIMESTAMP`).
 
 Alur data singkat:
 
@@ -124,7 +157,7 @@ pasien --ambil nomor--> antrian (menunggu)
 ### 1. Prasyarat
 
 - Go 1.25+
-- PostgreSQL 14+ berjalan (lokal atau lewat Docker)
+- MySQL 8.0+ berjalan (lokal atau lewat Docker)
 
 ### 2. Siapkan konfigurasi
 
@@ -133,10 +166,20 @@ cp .env.example .env
 # sesuaikan DATABASE_URL, JWT_SECRET, dst.
 ```
 
+`DATABASE_URL` memakai format DSN driver `go-sql-driver/mysql`, contoh:
+
+```
+DATABASE_URL=root:@tcp(localhost:3306)/klinik_antrian?parseTime=true&loc=Local&charset=utf8mb4&multiStatements=true
+```
+
+Parameter `parseTime=true` wajib ada supaya kolom `DATE`/`TIMESTAMP` terbaca sebagai
+`time.Time` Go, dan `multiStatements=true` dibutuhkan agar migrasi bisa menjalankan
+beberapa statement SQL sekaligus.
+
 ### 3. Siapkan database
 
 ```sql
-CREATE DATABASE klinik_antrian;
+CREATE DATABASE klinik_antrian CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 Migrasi (termasuk seed akun admin) dijalankan **otomatis** setiap kali aplikasi start —
@@ -152,84 +195,33 @@ Server berjalan di `http://localhost:8080`. Cek `GET /health` untuk memastikan h
 
 ## Menjalankan dengan Docker
 
-Cara tercepat untuk mencoba seluruh stack (API + Postgres) tanpa instalasi Go/Postgres lokal:
+Cara tercepat untuk mencoba seluruh stack (API + MySQL) tanpa instalasi Go/MySQL lokal:
 
 ```bash
 docker compose up --build
 ```
 
-Ini akan menjalankan Postgres di container `db` dan API di container `api` (port `8080`),
-menjalankan migrasi otomatis saat API start.
+Ini akan menjalankan MySQL 8.0 di container `db` dan API di container `api` (port
+`8080`), menjalankan migrasi otomatis saat API start.
 
 ## Testing
 
-Proyek ini punya empat lapis testing sesuai ketentuan: unit, integration, E2E API, dan
-non-functional (performance, lihat bagian [k6](#performance-testing-k6)).
-
-### Unit test (tidak butuh database)
-
-Menguji business logic di `internal/service` memakai mock repository (hand-rolled, tanpa
-codegen), sehingga cepat dan tidak butuh koneksi apa pun.
-
-```bash
-go test ./internal/service/... -v
-```
-
-### Integration test (butuh PostgreSQL sungguhan)
-
-Menguji `internal/repository` langsung terhadap Postgres — termasuk test konkurensi yang
-membuktikan transaksi **AmbilNomor** aman dari race condition (banyak goroutine mengambil
-nomor antrian bersamaan pada jadwal berkuota terbatas, dan hasilnya dipastikan tidak ada
-nomor dobel serta jumlah sukses persis sama dengan kuota).
+Business logic di `internal/service` ditulis terpisah dari akses data (lewat interface
+repository) sehingga bisa di-unit-test dengan mock tanpa database sungguhan, dan
+`internal/repository` bisa diuji langsung terhadap MySQL sungguhan (termasuk skenario
+konkurensi pada transaksi **AmbilNomor**). Belum ada berkas test otomatis di repo versi
+ini — bagian ini menjelaskan pola yang dipakai kalau/ketika test ditambahkan kembali,
+bukan test yang sudah tersedia untuk dijalankan saat ini.
 
 ```bash
-# siapkan database KHUSUS untuk test (akan di-TRUNCATE tiap test)
-export TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/klinik_antrian_test?sslmode=disable"
-go test ./internal/repository/... -v
-```
-
-### End-to-end (E2E) API test
-
-Menjalankan seluruh alur lewat HTTP sungguhan (`httptest.Server`) melawan router yang
-dirakit persis seperti `main.go`: registrasi → login → RBAC → CRUD → ambil nomor antrian
-→ panggil → checkout → bayar tagihan.
-
-```bash
-export TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/klinik_antrian_test?sslmode=disable"
-go test ./e2e/... -v
-```
-
-### Semua sekaligus
-
-```bash
-export TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/klinik_antrian_test?sslmode=disable"
 go test ./... -v
 ```
-
-Jika `TEST_DATABASE_URL` tidak diset, test integration/E2E otomatis **di-skip** (bukan
-gagal) sehingga `go test ./...` tetap hijau di mesin manapun.
 
 ## Dokumentasi API
 
 - Spesifikasi OpenAPI 3.0: [`docs/openapi.yaml`](docs/openapi.yaml)
 - Swagger UI interaktif: jalankan server lalu buka `http://localhost:8080/docs/`
   (bisa langsung coba tiap endpoint dari browser)
-
-## Performance testing (k6)
-
-Skrip di [`k6/load_test.js`](k6/load_test.js) mensimulasikan lonjakan pasien
-mendaftar & mengambil nomor antrian bersamaan (ramping hingga 50 virtual user) untuk
-menguji ketahanan transaksi **AmbilNomor** di bawah beban.
-
-```bash
-k6 run k6/load_test.js \
-  -e BASE_URL=http://localhost:8080 \
-  -e JADWAL_ID=<uuid-jadwal-yang-sudah-dibuat-admin>
-```
-
-Untuk security testing (nilai tambah), proyek ini juga bisa dipindai dengan
-[OWASP ZAP](https://www.zaproxy.org/) mengarah ke `http://localhost:8080` (baseline scan)
-setelah server berjalan.
 
 ## Deploy ke server
 
@@ -238,9 +230,9 @@ Opsi termudah:
 
 1. **VPS dengan Docker** — copy repo, jalankan `docker compose up -d --build`, arahkan
    domain/reverse proxy (nginx/Caddy) ke port `8080`.
-2. **Railway / Render / Fly.io** — deploy dari `Dockerfile`, set environment variable
-   sesuai `.env.example` (terutama `DATABASE_URL` mengarah ke instance Postgres yang
-   disediakan platform, dan `JWT_SECRET` yang kuat & rahasia).
+2. **Railway / Render / Fly.io / PlanetScale** — deploy dari `Dockerfile`, set environment
+   variable sesuai `.env.example` (terutama `DATABASE_URL` mengarah ke instance MySQL
+   yang disediakan platform, dan `JWT_SECRET` yang kuat & rahasia).
 
 Migrasi database berjalan otomatis saat container start, jadi tidak ada langkah manual
 tambahan setelah environment variable terisi benar.
