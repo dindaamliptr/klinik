@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	"klinik-antrian-api/internal/model"
@@ -19,7 +19,7 @@ import (
 type UserRepository interface {
 	Create(ctx context.Context, u *model.User) error
 	GetByEmail(ctx context.Context, email string) (*model.User, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*model.User, error)
+	GetByID(ctx context.Context, id int64) (*model.User, error)
 }
 
 type AuthService struct {
@@ -100,7 +100,7 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 func (s *AuthService) generateToken(u *model.User) (string, error) {
 	now := time.Now()
 	claims := jwt.MapClaims{
-		"sub":   u.ID.String(),
+		"sub":   strconv.FormatInt(u.ID, 10),
 		"email": u.Email,
 		"role":  string(u.Role),
 		"iat":   now.Unix(),
@@ -112,7 +112,7 @@ func (s *AuthService) generateToken(u *model.User) (string, error) {
 
 // Claims merepresentasikan payload token yang telah diverifikasi.
 type Claims struct {
-	UserID uuid.UUID
+	UserID int64
 	Email  string
 	Role   model.Role
 }
@@ -135,9 +135,9 @@ func ParseToken(tokenString, secret string) (*Claims, error) {
 	}
 
 	sub, _ := claims["sub"].(string)
-	userID, err := uuid.Parse(sub)
+	userID, err := strconv.ParseInt(sub, 10, 64)
 	if err != nil {
-		return nil, errors.New("token tidak valid: sub bukan uuid")
+		return nil, errors.New("token tidak valid: sub bukan id yang valid")
 	}
 	email, _ := claims["email"].(string)
 	role, _ := claims["role"].(string)

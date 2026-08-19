@@ -19,7 +19,7 @@ func Load() Config {
 	return Config{
 		AppEnv:         getEnv("APP_ENV", "development"),
 		Port:           getEnv("PORT", "8080"),
-		DatabaseURL:    getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/klinik_antrian?sslmode=disable"),
+		DatabaseURL:    getEnv("DATABASE_URL", "root:@tcp(localhost:3306)/klinik_antrian?parseTime=true&loc=Local&charset=utf8mb4&multiStatements=true"),
 		JWTSecret:      getEnv("JWT_SECRET", "change-me-in-production"),
 		JWTExpiry:      getEnvDuration("JWT_EXPIRY", 24*time.Hour),
 		MigrationsPath: getEnv("MIGRATIONS_PATH", "migrations"),

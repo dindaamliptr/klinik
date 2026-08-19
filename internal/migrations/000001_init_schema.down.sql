@@ -7,8 +7,3 @@ DROP TABLE IF EXISTS jadwal_dokter;
 DROP TABLE IF EXISTS dokter;
 DROP TABLE IF EXISTS poliklinik;
 DROP TABLE IF EXISTS users;
-
-DROP TYPE IF EXISTS hari_enum;
-DROP TYPE IF EXISTS tagihan_status;
-DROP TYPE IF EXISTS antrian_status;
-DROP TYPE IF EXISTS user_role;

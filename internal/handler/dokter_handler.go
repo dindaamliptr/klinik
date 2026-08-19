@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"klinik-antrian-api/internal/service"
 )
@@ -29,7 +28,7 @@ func (h *DokterHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
 		return
 	}
-	poliID, ok := parseUUID(req.PoliklinikID)
+	poliID, ok := parseID(req.PoliklinikID)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 		return
@@ -43,9 +42,9 @@ func (h *DokterHandler) Create(c *gin.Context) {
 }
 
 func (h *DokterHandler) List(c *gin.Context) {
-	var poliklinikID *uuid.UUID
+	var poliklinikID *int64
 	if raw := c.Query("poliklinik_id"); raw != "" {
-		id, ok := parseUUID(raw)
+		id, ok := parseID(raw)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 			return
@@ -61,7 +60,7 @@ func (h *DokterHandler) List(c *gin.Context) {
 }
 
 func (h *DokterHandler) Get(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -74,7 +73,7 @@ func (h *DokterHandler) Get(c *gin.Context) {
 }
 
 func (h *DokterHandler) Update(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -83,7 +82,7 @@ func (h *DokterHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
 		return
 	}
-	poliID, ok := parseUUID(req.PoliklinikID)
+	poliID, ok := parseID(req.PoliklinikID)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 		return
@@ -97,7 +96,7 @@ func (h *DokterHandler) Update(c *gin.Context) {
 }
 
 func (h *DokterHandler) Delete(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}

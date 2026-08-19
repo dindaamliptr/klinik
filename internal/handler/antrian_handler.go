@@ -32,7 +32,7 @@ func (h *AntrianHandler) AmbilNomor(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
 		return
 	}
-	jadwalID, ok := parseUUID(req.JadwalID)
+	jadwalID, ok := parseID(req.JadwalID)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "jadwal_id tidak valid"})
 		return
@@ -63,7 +63,7 @@ func (h *AntrianHandler) ListMine(c *gin.Context) {
 func (h *AntrianHandler) ListAdmin(c *gin.Context) {
 	f := repository.ListAntrianFilter{}
 	if raw := c.Query("poliklinik_id"); raw != "" {
-		id, ok := parseUUID(raw)
+		id, ok := parseID(raw)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 			return
@@ -92,7 +92,7 @@ func (h *AntrianHandler) ListAdmin(c *gin.Context) {
 }
 
 func (h *AntrianHandler) Get(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -110,7 +110,7 @@ func (h *AntrianHandler) Get(c *gin.Context) {
 
 // Panggil dipakai petugas/admin untuk memanggil pasien berikutnya (status: menunggu -> dipanggil).
 func (h *AntrianHandler) Panggil(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -124,7 +124,7 @@ func (h *AntrianHandler) Panggil(c *gin.Context) {
 
 // Batal membatalkan antrian; pasien hanya boleh membatalkan miliknya sendiri.
 func (h *AntrianHandler) Batal(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -151,7 +151,7 @@ type checkoutRequest struct {
 // Checkout menangani transaksi kompleks #2: menyelesaikan kunjungan, mencatat rincian
 // layanan/tindakan, menghitung total, dan membuat tagihan sekaligus dalam satu transaksi DB.
 func (h *AntrianHandler) Checkout(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}

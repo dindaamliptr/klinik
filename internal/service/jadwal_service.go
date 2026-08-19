@@ -6,24 +6,22 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/google/uuid"
-
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/repository"
 )
 
 type JadwalRepository interface {
 	Create(ctx context.Context, j *model.JadwalDokter) error
-	List(ctx context.Context, dokterID *uuid.UUID) ([]model.JadwalDokter, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*model.JadwalDokter, error)
+	List(ctx context.Context, dokterID *int64) ([]model.JadwalDokter, error)
+	GetByID(ctx context.Context, id int64) (*model.JadwalDokter, error)
 	Update(ctx context.Context, j *model.JadwalDokter) error
-	Delete(ctx context.Context, id uuid.UUID) error
+	Delete(ctx context.Context, id int64) error
 }
 
 // DokterLookup adalah irisan kecil dari DokterRepository yang dibutuhkan JadwalService
 // untuk menurunkan poliklinik_id secara otomatis dari dokter yang dipilih.
 type DokterLookup interface {
-	GetByID(ctx context.Context, id uuid.UUID) (*model.Dokter, error)
+	GetByID(ctx context.Context, id int64) (*model.Dokter, error)
 }
 
 type JadwalService struct {
@@ -43,7 +41,7 @@ var hariValid = map[model.Hari]bool{
 }
 
 type JadwalInput struct {
-	DokterID   uuid.UUID
+	DokterID   int64
 	Hari       model.Hari
 	JamMulai   string
 	JamSelesai string
@@ -51,7 +49,7 @@ type JadwalInput struct {
 }
 
 func validateJadwalInput(in JadwalInput) error {
-	if in.DokterID == uuid.Nil {
+	if in.DokterID == 0 {
 		return fmt.Errorf("%w: dokter_id wajib diisi", ErrValidation)
 	}
 	if !hariValid[in.Hari] {
@@ -95,15 +93,15 @@ func (s *JadwalService) Create(ctx context.Context, in JadwalInput) (*model.Jadw
 	return j, nil
 }
 
-func (s *JadwalService) List(ctx context.Context, dokterID *uuid.UUID) ([]model.JadwalDokter, error) {
+func (s *JadwalService) List(ctx context.Context, dokterID *int64) ([]model.JadwalDokter, error) {
 	return s.repo.List(ctx, dokterID)
 }
 
-func (s *JadwalService) GetByID(ctx context.Context, id uuid.UUID) (*model.JadwalDokter, error) {
+func (s *JadwalService) GetByID(ctx context.Context, id int64) (*model.JadwalDokter, error) {
 	return s.repo.GetByID(ctx, id)
 }
 
-func (s *JadwalService) Update(ctx context.Context, id uuid.UUID, in JadwalInput) (*model.JadwalDokter, error) {
+func (s *JadwalService) Update(ctx context.Context, id int64, in JadwalInput) (*model.JadwalDokter, error) {
 	if err := validateJadwalInput(in); err != nil {
 		return nil, err
 	}
@@ -130,6 +128,6 @@ func (s *JadwalService) Update(ctx context.Context, id uuid.UUID, in JadwalInput
 	return j, nil
 }
 
-func (s *JadwalService) Delete(ctx context.Context, id uuid.UUID) error {
+func (s *JadwalService) Delete(ctx context.Context, id int64) error {
 	return s.repo.Delete(ctx, id)
 }

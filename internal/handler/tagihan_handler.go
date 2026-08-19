@@ -17,7 +17,7 @@ func NewTagihanHandler(svc *service.TagihanService) *TagihanHandler {
 }
 
 func (h *TagihanHandler) Get(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -36,7 +36,7 @@ type bayarRequest struct {
 
 // Bayar menangani transaksi kompleks tambahan: memproses pembayaran tagihan pasien.
 func (h *TagihanHandler) Bayar(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}

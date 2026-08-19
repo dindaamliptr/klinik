@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/service"
@@ -32,7 +31,7 @@ func (h *JadwalHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
 		return
 	}
-	dokterID, ok := parseUUID(req.DokterID)
+	dokterID, ok := parseID(req.DokterID)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
 		return
@@ -48,9 +47,9 @@ func (h *JadwalHandler) Create(c *gin.Context) {
 }
 
 func (h *JadwalHandler) List(c *gin.Context) {
-	var dokterID *uuid.UUID
+	var dokterID *int64
 	if raw := c.Query("dokter_id"); raw != "" {
-		id, ok := parseUUID(raw)
+		id, ok := parseID(raw)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
 			return
@@ -66,7 +65,7 @@ func (h *JadwalHandler) List(c *gin.Context) {
 }
 
 func (h *JadwalHandler) Get(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -79,7 +78,7 @@ func (h *JadwalHandler) Get(c *gin.Context) {
 }
 
 func (h *JadwalHandler) Update(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -88,7 +87,7 @@ func (h *JadwalHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
 		return
 	}
-	dokterID, ok := parseUUID(req.DokterID)
+	dokterID, ok := parseID(req.DokterID)
 	if !ok {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
 		return
@@ -104,7 +103,7 @@ func (h *JadwalHandler) Update(c *gin.Context) {
 }
 
 func (h *JadwalHandler) Delete(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}

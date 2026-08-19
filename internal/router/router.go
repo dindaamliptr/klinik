@@ -30,7 +30,7 @@ func New(h Handlers, jwtSecret string) *gin.Engine {
 	})
 	r.Static("/docs", "./docs")
 
-	api := r.Group("/api/v1")
+	api := r.Group("")
 	{
 		auth := api.Group("/auth")
 		auth.POST("/register", h.Auth.Register)

@@ -27,18 +27,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	if err := database.Migrate(cfg.DatabaseURL, migrations.FS); err != nil {
+	db, err := database.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("gagal konek ke database: %v", err)
+	}
+	defer db.Close()
+
+	if err := database.Migrate(db, migrations.FS); err != nil {
 		log.Fatalf("gagal menjalankan migrasi: %v", err)
 	}
 	log.Println("migrasi database berhasil dijalankan")
 
-	pool, err := database.New(ctx, cfg.DatabaseURL)
-	if err != nil {
-		log.Fatalf("gagal konek ke database: %v", err)
-	}
-	defer pool.Close()
-
-	r := app.BuildRouter(pool, cfg.JWTSecret, cfg.JWTExpiry)
+	r := app.BuildRouter(db, cfg.JWTSecret, cfg.JWTExpiry)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

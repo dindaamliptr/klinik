@@ -3,10 +3,10 @@
 package app
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"klinik-antrian-api/internal/handler"
 	"klinik-antrian-api/internal/repository"
@@ -14,13 +14,13 @@ import (
 	"klinik-antrian-api/internal/service"
 )
 
-func BuildRouter(pool *pgxpool.Pool, jwtSecret string, jwtExpiry time.Duration) *gin.Engine {
-	userRepo := repository.NewUserRepository(pool)
-	poliklinikRepo := repository.NewPoliklinikRepository(pool)
-	dokterRepo := repository.NewDokterRepository(pool)
-	jadwalRepo := repository.NewJadwalRepository(pool)
-	antrianRepo := repository.NewAntrianRepository(pool)
-	tagihanRepo := repository.NewTagihanRepository(pool)
+func BuildRouter(db *sql.DB, jwtSecret string, jwtExpiry time.Duration) *gin.Engine {
+	userRepo := repository.NewUserRepository(db)
+	poliklinikRepo := repository.NewPoliklinikRepository(db)
+	dokterRepo := repository.NewDokterRepository(db)
+	jadwalRepo := repository.NewJadwalRepository(db)
+	antrianRepo := repository.NewAntrianRepository(db)
+	tagihanRepo := repository.NewTagihanRepository(db)
 
 	authSvc := service.NewAuthService(userRepo, jwtSecret, jwtExpiry)
 	poliklinikSvc := service.NewPoliklinikService(poliklinikRepo)

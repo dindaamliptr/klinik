@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/service"
@@ -53,9 +52,9 @@ func RequireRole(roles ...model.Role) gin.HandlerFunc {
 	}
 }
 
-func UserID(c *gin.Context) uuid.UUID {
+func UserID(c *gin.Context) int64 {
 	v, _ := c.Get(ContextUserID)
-	id, _ := v.(uuid.UUID)
+	id, _ := v.(int64)
 	return id
 }
 

@@ -1,17 +1,18 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: mysql:8.0
     restart: unless-stopped
     environment:
-      POSTGRES_USER: klinik
-      POSTGRES_PASSWORD: klinik
-      POSTGRES_DB: klinik_antrian
+      MYSQL_ROOT_PASSWORD: klinik
+      MYSQL_DATABASE: klinik_antrian
+      MYSQL_USER: klinik
+      MYSQL_PASSWORD: klinik
     ports:
-      - "5432:5432"
+      - "3306:3306"
     volumes:
-      - klinik_pgdata:/var/lib/postgresql/data
+      - klinik_mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U klinik -d klinik_antrian"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "klinik", "-pklinik"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,11 +26,11 @@ services:
     environment:
       APP_ENV: production
       PORT: 8080
-      DATABASE_URL: postgres://klinik:klinik@db:5432/klinik_antrian?sslmode=disable
+      DATABASE_URL: "klinik:klinik@tcp(db:3306)/klinik_antrian?parseTime=true&loc=Local&charset=utf8mb4&multiStatements=true"
       JWT_SECRET: change-me-in-production
       JWT_EXPIRY: 24h
     ports:
       - "8080:8080"
 
 volumes:
-  klinik_pgdata:
+  klinik_mysqldata:

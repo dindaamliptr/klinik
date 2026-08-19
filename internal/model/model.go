@@ -2,8 +2,6 @@ package model
 
 import (
 	"time"
-
-	"github.com/google/uuid"
 )
 
 type Role string
@@ -42,7 +40,7 @@ const (
 )
 
 type User struct {
-	ID           uuid.UUID `json:"id"`
+	ID           int64     `json:"id"`
 	Nama         string    `json:"nama"`
 	Email        string    `json:"email"`
 	PasswordHash string    `json:"-"`
@@ -53,7 +51,7 @@ type User struct {
 }
 
 type Poliklinik struct {
-	ID        uuid.UUID `json:"id"`
+	ID        int64     `json:"id"`
 	Nama      string    `json:"nama"`
 	Deskripsi string    `json:"deskripsi"`
 	CreatedAt time.Time `json:"created_at"`
@@ -61,18 +59,18 @@ type Poliklinik struct {
 }
 
 type Dokter struct {
-	ID           uuid.UUID `json:"id"`
+	ID           int64     `json:"id"`
 	Nama         string    `json:"nama"`
 	NoSTR        string    `json:"no_str"`
-	PoliklinikID uuid.UUID `json:"poliklinik_id"`
+	PoliklinikID int64     `json:"poliklinik_id"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type JadwalDokter struct {
-	ID           uuid.UUID `json:"id"`
-	DokterID     uuid.UUID `json:"dokter_id"`
-	PoliklinikID uuid.UUID `json:"poliklinik_id"`
+	ID           int64     `json:"id"`
+	DokterID     int64     `json:"dokter_id"`
+	PoliklinikID int64     `json:"poliklinik_id"`
 	Hari         Hari      `json:"hari"`
 	JamMulai     string    `json:"jam_mulai"`
 	JamSelesai   string    `json:"jam_selesai"`
@@ -82,12 +80,12 @@ type JadwalDokter struct {
 }
 
 type Antrian struct {
-	ID           uuid.UUID     `json:"id"`
+	ID           int64         `json:"id"`
 	NomorAntrian int           `json:"nomor_antrian"`
-	PasienID     uuid.UUID     `json:"pasien_id"`
-	JadwalID     uuid.UUID     `json:"jadwal_id"`
-	DokterID     uuid.UUID     `json:"dokter_id"`
-	PoliklinikID uuid.UUID     `json:"poliklinik_id"`
+	PasienID     int64         `json:"pasien_id"`
+	JadwalID     int64         `json:"jadwal_id"`
+	DokterID     int64         `json:"dokter_id"`
+	PoliklinikID int64         `json:"poliklinik_id"`
 	Tanggal      time.Time     `json:"tanggal"`
 	Status       AntrianStatus `json:"status"`
 	CreatedAt    time.Time     `json:"created_at"`
@@ -95,17 +93,17 @@ type Antrian struct {
 }
 
 type KunjunganDetail struct {
-	ID          uuid.UUID `json:"id"`
-	KunjunganID uuid.UUID `json:"kunjungan_id"`
-	NamaLayanan string    `json:"nama_layanan"`
-	Jumlah      int       `json:"jumlah"`
-	HargaSatuan float64   `json:"harga_satuan"`
-	Subtotal    float64   `json:"subtotal"`
+	ID          int64   `json:"id"`
+	KunjunganID int64   `json:"kunjungan_id"`
+	NamaLayanan string  `json:"nama_layanan"`
+	Jumlah      int     `json:"jumlah"`
+	HargaSatuan float64 `json:"harga_satuan"`
+	Subtotal    float64 `json:"subtotal"`
 }
 
 type Kunjungan struct {
-	ID        uuid.UUID         `json:"id"`
-	AntrianID uuid.UUID         `json:"antrian_id"`
+	ID        int64             `json:"id"`
+	AntrianID int64             `json:"antrian_id"`
 	Catatan   string            `json:"catatan"`
 	Diagnosa  string            `json:"diagnosa"`
 	CreatedAt time.Time         `json:"created_at"`
@@ -113,8 +111,8 @@ type Kunjungan struct {
 }
 
 type Tagihan struct {
-	ID          uuid.UUID     `json:"id"`
-	KunjunganID uuid.UUID     `json:"kunjungan_id"`
+	ID          int64         `json:"id"`
+	KunjunganID int64         `json:"kunjungan_id"`
 	Total       float64       `json:"total"`
 	Status      TagihanStatus `json:"status"`
 	CreatedAt   time.Time     `json:"created_at"`
@@ -122,8 +120,8 @@ type Tagihan struct {
 }
 
 type Pembayaran struct {
-	ID          uuid.UUID `json:"id"`
-	TagihanID   uuid.UUID `json:"tagihan_id"`
+	ID          int64     `json:"id"`
+	TagihanID   int64     `json:"tagihan_id"`
 	Metode      string    `json:"metode"`
 	JumlahBayar float64   `json:"jumlah_bayar"`
 	CreatedAt   time.Time `json:"created_at"`

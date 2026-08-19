@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
-
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/repository"
 )
@@ -14,12 +12,12 @@ import (
 // AntrianRepository adalah kontrak yang dibutuhkan AntrianService, mencakup dua transaksi
 // kompleks utama pada aplikasi ini: AmbilNomor dan Checkout.
 type AntrianRepository interface {
-	AmbilNomor(ctx context.Context, pasienID, jadwalID uuid.UUID, tanggal time.Time) (*model.Antrian, error)
-	GetByID(ctx context.Context, id uuid.UUID) (*model.Antrian, error)
+	AmbilNomor(ctx context.Context, pasienID, jadwalID int64, tanggal time.Time) (*model.Antrian, error)
+	GetByID(ctx context.Context, id int64) (*model.Antrian, error)
 	List(ctx context.Context, f repository.ListAntrianFilter) ([]model.Antrian, error)
-	Panggil(ctx context.Context, id uuid.UUID) (*model.Antrian, error)
-	Batal(ctx context.Context, id uuid.UUID) (*model.Antrian, error)
-	Checkout(ctx context.Context, antrianID uuid.UUID, catatan, diagnosa string, items []repository.CheckoutItem) (*model.Kunjungan, *model.Tagihan, error)
+	Panggil(ctx context.Context, id int64) (*model.Antrian, error)
+	Batal(ctx context.Context, id int64) (*model.Antrian, error)
+	Checkout(ctx context.Context, antrianID int64, catatan, diagnosa string, items []repository.CheckoutItem) (*model.Kunjungan, *model.Tagihan, error)
 }
 
 type AntrianService struct {
@@ -35,7 +33,7 @@ func startOfDay(t time.Time) time.Time {
 }
 
 // AmbilNomor adalah entry point untuk transaksi kompleks #1 (lihat AntrianRepository.AmbilNomor).
-func (s *AntrianService) AmbilNomor(ctx context.Context, pasienID, jadwalID uuid.UUID, tanggal time.Time) (*model.Antrian, error) {
+func (s *AntrianService) AmbilNomor(ctx context.Context, pasienID, jadwalID int64, tanggal time.Time) (*model.Antrian, error) {
 	tanggal = startOfDay(tanggal)
 	if tanggal.Before(startOfDay(time.Now().UTC())) {
 		return nil, fmt.Errorf("%w: tidak bisa mengambil antrian untuk tanggal yang sudah lewat", ErrValidation)
@@ -43,11 +41,11 @@ func (s *AntrianService) AmbilNomor(ctx context.Context, pasienID, jadwalID uuid
 	return s.repo.AmbilNomor(ctx, pasienID, jadwalID, tanggal)
 }
 
-func (s *AntrianService) GetByID(ctx context.Context, id uuid.UUID) (*model.Antrian, error) {
+func (s *AntrianService) GetByID(ctx context.Context, id int64) (*model.Antrian, error) {
 	return s.repo.GetByID(ctx, id)
 }
 
-func (s *AntrianService) ListMine(ctx context.Context, pasienID uuid.UUID) ([]model.Antrian, error) {
+func (s *AntrianService) ListMine(ctx context.Context, pasienID int64) ([]model.Antrian, error) {
 	return s.repo.List(ctx, repository.ListAntrianFilter{PasienID: &pasienID})
 }
 
@@ -55,13 +53,13 @@ func (s *AntrianService) ListAdmin(ctx context.Context, f repository.ListAntrian
 	return s.repo.List(ctx, f)
 }
 
-func (s *AntrianService) Panggil(ctx context.Context, id uuid.UUID) (*model.Antrian, error) {
+func (s *AntrianService) Panggil(ctx context.Context, id int64) (*model.Antrian, error) {
 	return s.repo.Panggil(ctx, id)
 }
 
 // Batal membatalkan antrian. Pasien hanya boleh membatalkan antrian miliknya sendiri,
 // sedangkan admin boleh membatalkan antrian siapapun.
-func (s *AntrianService) Batal(ctx context.Context, actorID uuid.UUID, actorRole model.Role, antrianID uuid.UUID) (*model.Antrian, error) {
+func (s *AntrianService) Batal(ctx context.Context, actorID int64, actorRole model.Role, antrianID int64) (*model.Antrian, error) {
 	if actorRole != model.RoleAdmin {
 		existing, err := s.repo.GetByID(ctx, antrianID)
 		if err != nil {
@@ -87,7 +85,7 @@ type CheckoutInput struct {
 }
 
 // Checkout adalah entry point untuk transaksi kompleks #2 (lihat AntrianRepository.Checkout).
-func (s *AntrianService) Checkout(ctx context.Context, antrianID uuid.UUID, in CheckoutInput) (*model.Kunjungan, *model.Tagihan, error) {
+func (s *AntrianService) Checkout(ctx context.Context, antrianID int64, in CheckoutInput) (*model.Kunjungan, *model.Tagihan, error) {
 	if len(in.Items) == 0 {
 		return nil, nil, fmt.Errorf("%w: minimal 1 item layanan/tindakan diperlukan", ErrValidation)
 	}

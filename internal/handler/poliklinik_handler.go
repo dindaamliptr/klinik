@@ -45,7 +45,7 @@ func (h *PoliklinikHandler) List(c *gin.Context) {
 }
 
 func (h *PoliklinikHandler) Get(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -58,7 +58,7 @@ func (h *PoliklinikHandler) Get(c *gin.Context) {
 }
 
 func (h *PoliklinikHandler) Update(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
@@ -76,7 +76,7 @@ func (h *PoliklinikHandler) Update(c *gin.Context) {
 }
 
 func (h *PoliklinikHandler) Delete(c *gin.Context) {
-	id, ok := requireUUIDParam(c, "id")
+	id, ok := requireIDParam(c, "id")
 	if !ok {
 		return
 	}
