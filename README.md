@@ -106,31 +106,3 @@ Tambahkan `-v` (`docker compose down -v`) kalau ingin ikut menghapus volume data
 
 Detail request/response lengkap ada di Swagger UI / `docs/openapi.yaml`.
 
-## Struktur Proyek
-
-```
-cmd/api/                 entrypoint (main.go)
-internal/
-  app/                   perakit router+handler+service+repository
-  config/                baca environment variable
-  database/              koneksi database/sql (MySQL) + runner migrasi
-  migrations/            berkas SQL migrasi (di-embed lewat go:embed)
-  model/                 struct domain
-  repository/            akses data + transaksi kompleks (SELECT...FOR UPDATE)
-  service/               business logic, validasi, JWT
-  handler/                HTTP handler (Gin)
-  middleware/              JWT auth, RBAC, logger, recovery, CORS
-  router/                  route table
-docs/                     OpenAPI spec + Swagger UI
-```
-
-## Akun Default
-
-Seed migration membuat satu akun admin:
-
-| Email                 | Password      | Role  |
-| ---------------------- | ------------- | ----- |
-| `admin@klinik.local`   | `Admin12345!` | admin |
-
-**Ganti password ini sebelum deploy ke production** (lewat query manual ke tabel `users`,
-belum ada endpoint ubah password pada versi ini).
