@@ -1,191 +1,64 @@
 # Sistem Antrian Klinik API
 
-REST API backend untuk manajemen antrian klinik, dibangun dengan **Go** + **Gin** + **MySQL**.
-Dibuat untuk memenuhi ketentuan final project: autentikasi & otorisasi berbasis role, CRUD,
-transaksi kompleks, dokumentasi API, dan siap deploy lewat Docker.
+REST API untuk manajemen antrian klinik. Ditulis dengan Go menggunakan Gin Framework dan MySQL.
 
-## Daftar isi
+Pasien mengambil nomor antrian untuk jadwal dokter tertentu, dipanggil oleh petugas,
+di-checkout (dicatat diagnosa + rincian layanan + tagihan), lalu tagihannya dibayar —
+semua lewat satu API yang sama, menggantikan proses antrian manual (kertas/nomor fisik).
 
-- [Tujuan, masalah, dan manfaat](#tujuan-masalah-dan-manfaat)
-- [Tech stack](#tech-stack)
-- [Fitur](#fitur)
-- [Arsitektur & struktur folder](#arsitektur--struktur-folder)
-- [Skema database](#skema-database)
-- [Menjalankan secara lokal](#menjalankan-secara-lokal)
-- [Menjalankan dengan Docker](#menjalankan-dengan-docker)
-- [Testing](#testing)
-- [Dokumentasi API](#dokumentasi-api)
-- [Deploy ke server](#deploy-ke-server)
-- [Akun default](#akun-default)
+## Kenapa Proyek Ini Ada
 
-## Tujuan, masalah, dan manfaat
+- **Nomor antrian sering bentrok/dobel** saat banyak pasien mendaftar bersamaan pada
+  jadwal yang sama di sistem manual → diselesaikan dengan penguncian baris di database
+  (`SELECT ... FOR UPDATE`) saat nomor diambil.
+- **Kuota per jadwal gampang kebobolan** kalau request datang nyaris bersamaan → dicegah
+  lewat transaksi yang sama.
+- **Data kunjungan, layanan, dan tagihan tercecer** di catatan/Excel terpisah → digabung
+  jadi satu alur: checkout mencatat diagnosa, rincian layanan, dan menerbitkan tagihan
+  sekaligus dalam satu transaksi.
+- **Tidak ada pembedaan akses** pasien vs petugas → ditegakkan lewat JWT + role-based
+  middleware.
+- **Tagihan berisiko dibayar dua kali** saat diproses bersamaan → baris tagihan dikunci
+  saat pembayaran diproses.
 
-### Tujuan
+## Core Features
 
-Menggantikan proses antrian klinik yang biasanya masih manual (kertas/nomor fisik atau
-grup chat) dengan satu sistem terpusat: pasien mendaftar dan mengambil nomor antrian
-secara online untuk jadwal dokter tertentu, petugas memanggil dan mencatat hasil
-kunjungan (diagnosa + layanan yang diberikan), lalu tagihan yang muncul dari kunjungan
-tersebut bisa langsung dibayar dan tercatat lunas — semuanya lewat satu API yang sama.
+- Autentikasi berbasis JWT (role `admin` dan `pasien`)
+- CRUD data master: poliklinik, dokter, jadwal dokter (soft delete)
+- Pengambilan nomor antrian yang aman dari race condition & kuota berlebih
+- Checkout kunjungan: diagnosa + rincian layanan (multi-item) + tagihan dalam satu transaksi
+- Pembayaran tagihan dengan proteksi double payment
+- Dokumentasi API interaktif (Swagger UI)
 
-### Masalah yang ingin diselesaikan
-
-- **Nomor antrian bentrok/dobel** saat banyak pasien mendaftar bersamaan pada jadwal yang
-  sama — sistem manual (kertas, nomor urut lisan) rawan human error saat ramai.
-- **Kuota per jadwal tidak terjaga** — tanpa penguncian di level data, dua request yang
-  datang di saat nyaris bersamaan bisa sama-sama "lolos" walau kuota sudah penuh.
-- **Data kunjungan, layanan, dan tagihan terpisah-pisah** (dicatat manual di buku/Excel
-  berbeda), sehingga sulit direkonsiliasi dan rawan selisih saat penagihan.
-- **Tidak ada pembedaan akses** antara pasien dan petugas — siapa saja bisa mengubah data
-  master (poliklinik/dokter/jadwal) atau melihat data pasien lain.
-- **Tagihan berpotensi dibayar dua kali** (double payment) kalau tidak ada mekanisme kunci
-  saat proses pembayaran diproses bersamaan.
-
-### Manfaat
-
-- **Pasien**: bisa mengambil nomor antrian dari jarak jauh, tahu statusnya (menunggu/
-  dipanggil/selesai) tanpa harus menunggu fisik di klinik, dan riwayat kunjungan/tagihan
-  tersimpan rapi lewat akun sendiri.
-- **Petugas/admin klinik**: satu alur kerja untuk memanggil pasien, mencatat diagnosa dan
-  rincian layanan, hingga menerbitkan tagihan — tanpa pindah-pindah aplikasi atau
-  mencocokkan catatan manual.
-- **Klinik secara keseluruhan**: data poliklinik, dokter, jadwal, antrian, kunjungan, dan
-  keuangan (tagihan/pembayaran) tersimpan konsisten di satu database MySQL yang sama,
-  dengan transaksi yang dikunci (`SELECT ... FOR UPDATE`) sehingga nomor antrian tidak
-  pernah dobel/melebihi kuota dan tagihan tidak bisa dibayar dua kali walau diakses
-  banyak pengguna secara bersamaan.
-
-## Tech stack
-
-| Kebutuhan       | Pilihan                              |
-| --------------- | ------------------------------------- |
-| Bahasa          | Go 1.25+                              |
-| HTTP framework  | [Gin](https://github.com/gin-gonic/gin) |
-| Database        | MySQL 8.0+                            |
-| DB driver       | [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql) (lewat `database/sql`) |
-| Migrasi         | [golang-migrate](https://github.com/golang-migrate/migrate) (di-embed ke binary) |
-| Auth            | JWT ([golang-jwt/jwt/v5](https://github.com/golang-jwt/jwt)) + bcrypt |
-| Dokumentasi API | OpenAPI 3.0 (`docs/openapi.yaml`) + Swagger UI |
-| Deployment      | Docker & docker-compose               |
-
-## Fitur
-
-Tema: **Sistem Antrian Klinik** — pasien mengambil nomor antrian untuk jadwal dokter
-tertentu, dipanggil oleh petugas, kemudian di-checkout (dicatat diagnosa & tagihan) dan
-membayar tagihan tersebut.
-
-### Autentikasi & otorisasi
-
-- `POST /auth/register` — registrasi pasien (role `pasien` otomatis)
-- `POST /auth/login` — login, mengembalikan JWT
-- Role `admin` (petugas klinik) dan `pasien`, ditegakkan lewat middleware `RequireRole`
-- Akun `admin` hanya dibuat lewat seed migration, tidak lewat endpoint publik
-
-### CRUD
-
-1. **Poliklinik** — `GET/POST /poliklinik`, `GET/PUT/DELETE /poliklinik/:id` (soft delete)
-2. **Dokter** & **Jadwal Dokter** — `GET/POST /dokter`, `GET/POST /jadwal`, dst.
-
-### Transaksi kompleks
-
-1. **Ambil Nomor Antrian** — `POST /antrian/ambil`
-   Mengunci baris `jadwal_dokter` (`SELECT ... FOR UPDATE`) sebagai mutex per-jadwal,
-   menghitung nomor urut berikutnya, dan menyisipkan baris antrian — seluruhnya dalam
-   satu transaksi DB. Ini mencegah dua pasien mendapat nomor yang sama atau melebihi
-   kuota saat request datang bersamaan.
-   Implementasi: [`internal/repository/antrian_repository.go`](internal/repository/antrian_repository.go)
-
-2. **Checkout Kunjungan** — `POST /antrian/:id/checkout`
-   Dalam satu transaksi: mengunci antrian, mencatat diagnosa/catatan kunjungan,
-   menyimpan rincian tiap layanan/tindakan (multi-item, mirip keranjang belanja saat
-   checkout), menghitung total dari seluruh item, membuat tagihan, dan menandai
-   antrian selesai.
-
-3. **(Bonus) Pembayaran Tagihan** — `POST /tagihan/:id/bayar`
-   Mengunci baris tagihan agar tidak diproses dua kali (double payment), mencatat
-   riwayat pembayaran, lalu menandai tagihan lunas.
-
-## Arsitektur & struktur folder
-
-Clean architecture sederhana: `handler` (HTTP) → `service` (business logic) → `repository`
-(akses data). Setiap layer bergantung pada interface, bukan implementasi konkret, sehingga
-`service` mudah di-unit-test dengan mock tanpa database sungguhan.
-
-```
-cmd/api/                 entrypoint (main.go)
-internal/
-  app/                   perakit router+handler+service+repository (dipakai main.go)
-  config/                baca environment variable
-  database/              koneksi database/sql (MySQL) + runner migrasi
-  migrations/            berkas SQL migrasi (di-embed lewat go:embed)
-  model/                 struct domain
-  repository/            akses data + 3 transaksi kompleks (database/sql, SELECT...FOR UPDATE)
-  service/                business logic, validasi, JWT
-  handler/               HTTP handler (Gin)
-  middleware/             JWT auth, RBAC, logger, recovery, CORS
-  router/                 route table
-docs/                     OpenAPI spec + Swagger UI
-```
-
-## Skema database
-
-Tabel utama: `users`, `poliklinik`, `dokter`, `jadwal_dokter`, `antrian`, `kunjungan`,
-`kunjungan_detail`, `tagihan`, `pembayaran`. Seluruh primary key memakai `BIGINT
-AUTO_INCREMENT` (integer, bukan UUID). Lihat
-[`internal/migrations/000001_init_schema.up.sql`](internal/migrations/000001_init_schema.up.sql)
-untuk definisi lengkap (kolom, tipe `ENUM`, foreign key, index, constraint) — sintaks
-sudah spesifik MySQL (mis. `ENGINE=InnoDB`, `ON UPDATE CURRENT_TIMESTAMP`).
-
-Alur data singkat:
-
-```
-pasien --ambil nomor--> antrian (menunggu)
-                          |  admin panggil
-                          v
-                       antrian (dipanggil)
-                          |  admin checkout (+item layanan)
-                          v
-              kunjungan --1:N--> kunjungan_detail
-                  |
-                  1:1
-                  v
-               tagihan  --bayar--> pembayaran, tagihan.status=lunas
-```
-
-## Menjalankan secara lokal
-
-### 1. Prasyarat
+## Tech Stack
 
 - Go 1.25+
-- MySQL 8.0+ berjalan (lokal atau lewat Docker)
+- MySQL 8.0+
+- Gin (HTTP framework)
+- go-sql-driver/mysql (lewat `database/sql`)
+- golang-migrate (migrasi di-embed ke binary)
+- JWT (golang-jwt/jwt) + bcrypt
+- OpenAPI 3.0 + Swagger UI
+- Docker & docker-compose
 
-### 2. Siapkan konfigurasi
+## How to Use
+
+1. Clone repository ini.
+2. Copy file konfigurasi.
 
 ```bash
 cp .env.example .env
-# sesuaikan DATABASE_URL, JWT_SECRET, dst.
 ```
 
-`DATABASE_URL` memakai format DSN driver `go-sql-driver/mysql`, contoh:
-
-```
-DATABASE_URL=root:@tcp(localhost:3306)/klinik_antrian?parseTime=true&loc=Local&charset=utf8mb4&multiStatements=true
-```
-
-Parameter `parseTime=true` wajib ada supaya kolom `DATE`/`TIMESTAMP` terbaca sebagai
-`time.Time` Go, dan `multiStatements=true` dibutuhkan agar migrasi bisa menjalankan
-beberapa statement SQL sekaligus.
-
-### 3. Siapkan database
+3. Isi konfigurasi di dalam file `.env` (terutama `DATABASE_URL` dan `JWT_SECRET`).
+4. Siapkan database MySQL.
 
 ```sql
 CREATE DATABASE klinik_antrian CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-Migrasi (termasuk seed akun admin) dijalankan **otomatis** setiap kali aplikasi start —
-tidak perlu menjalankan CLI migrasi terpisah.
-
-### 4. Jalankan server
+5. Jalankan aplikasi. Migrasi skema dan seed akun admin berjalan **otomatis** saat start,
+   tidak perlu perintah migrasi terpisah.
 
 ```bash
 go run ./cmd/api
@@ -193,57 +66,71 @@ go run ./cmd/api
 
 Server berjalan di `http://localhost:8080`. Cek `GET /health` untuk memastikan hidup.
 
-## Menjalankan dengan Docker
+## Notes for Using with Docker
 
-Cara tercepat untuk mencoba seluruh stack (API + MySQL) tanpa instalasi Go/MySQL lokal:
+Cara tercepat mencoba seluruh stack (API + MySQL) tanpa instalasi Go/MySQL lokal —
+`docker-compose.yml` sudah menyediakan service `db` (MySQL 8.0) dan `api`, lengkap dengan
+healthcheck sehingga `api` baru start setelah `db` benar-benar siap.
+
+1. Jalankan stack.
 
 ```bash
 docker compose up --build
 ```
 
-Ini akan menjalankan MySQL 8.0 di container `db` dan API di container `api` (port
-`8080`), menjalankan migrasi otomatis saat API start.
-
-## Testing
-
-Business logic di `internal/service` ditulis terpisah dari akses data (lewat interface
-repository) sehingga bisa di-unit-test dengan mock tanpa database sungguhan, dan
-`internal/repository` bisa diuji langsung terhadap MySQL sungguhan (termasuk skenario
-konkurensi pada transaksi **AmbilNomor**). Belum ada berkas test otomatis di repo versi
-ini — bagian ini menjelaskan pola yang dipakai kalau/ketika test ditambahkan kembali,
-bukan test yang sudah tersedia untuk dijalankan saat ini.
+2. Migrasi & seed admin berjalan otomatis saat container `api` start — tidak ada langkah
+   manual tambahan.
+3. Hentikan stack.
 
 ```bash
-go test ./... -v
+docker compose down
 ```
+
+Tambahkan `-v` (`docker compose down -v`) kalau ingin ikut menghapus volume data MySQL.
 
 ## Dokumentasi API
 
 - Spesifikasi OpenAPI 3.0: [`docs/openapi.yaml`](docs/openapi.yaml)
 - Swagger UI interaktif: jalankan server lalu buka `http://localhost:8080/docs/`
-  (bisa langsung coba tiap endpoint dari browser)
 
-## Deploy ke server
+## Endpoint Ringkas
 
-Image Docker sudah production-ready (multi-stage build, jalan sebagai non-root user).
-Opsi termudah:
+| Area       | Endpoint                                                                 |
+| ---------- | ------------------------------------------------------------------------- |
+| Auth       | `POST /auth/register`, `POST /auth/login`                                 |
+| Poliklinik | `GET/POST /poliklinik`, `GET/PUT/DELETE /poliklinik/:id`                  |
+| Dokter     | `GET/POST /dokter`, `GET/PUT/DELETE /dokter/:id`                          |
+| Jadwal     | `GET/POST /jadwal`, `GET/PUT/DELETE /jadwal/:id`                          |
+| Antrian    | `POST /antrian/ambil`, `GET /antrian/saya`, `PUT /antrian/:id/panggil`, `PUT /antrian/:id/batal`, `POST /antrian/:id/checkout` |
+| Tagihan    | `GET /tagihan/:id`, `POST /tagihan/:id/bayar`                             |
 
-1. **VPS dengan Docker** — copy repo, jalankan `docker compose up -d --build`, arahkan
-   domain/reverse proxy (nginx/Caddy) ke port `8080`.
-2. **Railway / Render / Fly.io / PlanetScale** — deploy dari `Dockerfile`, set environment
-   variable sesuai `.env.example` (terutama `DATABASE_URL` mengarah ke instance MySQL
-   yang disediakan platform, dan `JWT_SECRET` yang kuat & rahasia).
+Detail request/response lengkap ada di Swagger UI / `docs/openapi.yaml`.
 
-Migrasi database berjalan otomatis saat container start, jadi tidak ada langkah manual
-tambahan setelah environment variable terisi benar.
+## Struktur Proyek
 
-## Akun default
+```
+cmd/api/                 entrypoint (main.go)
+internal/
+  app/                   perakit router+handler+service+repository
+  config/                baca environment variable
+  database/              koneksi database/sql (MySQL) + runner migrasi
+  migrations/            berkas SQL migrasi (di-embed lewat go:embed)
+  model/                 struct domain
+  repository/            akses data + transaksi kompleks (SELECT...FOR UPDATE)
+  service/               business logic, validasi, JWT
+  handler/                HTTP handler (Gin)
+  middleware/              JWT auth, RBAC, logger, recovery, CORS
+  router/                  route table
+docs/                     OpenAPI spec + Swagger UI
+```
+
+## Akun Default
 
 Seed migration membuat satu akun admin:
 
-| Email               | Password      | Role  |
-| -------------------- | ------------- | ----- |
-| `admin@klinik.local` | `Admin12345!` | admin |
+| Email                 | Password      | Role  |
+| ---------------------- | ------------- | ----- |
+| `admin@klinik.local`   | `Admin12345!` | admin |
 
 **Ganti password ini sebelum deploy ke production** (lewat query manual ke tabel `users`,
 belum ada endpoint ubah password pada versi ini).
