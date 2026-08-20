@@ -11,29 +11,39 @@ import (
 )
 
 type successResponse struct {
+	Status  bool   `json:"status"`
 	Message string `json:"message"`
 	Data    any    `json:"data"`
 }
 
 func respondSuccess(c *gin.Context, status int, message string, data any) {
-	c.JSON(status, successResponse{Message: message, Data: data})
+	c.JSON(status, successResponse{Status: true, Message: message, Data: data})
+}
+
+type errorResponse struct {
+	Status bool   `json:"status"`
+	Error  string `json:"error"`
+}
+
+func respondErr(c *gin.Context, status int, message string) {
+	c.JSON(status, errorResponse{Status: false, Error: message})
 }
 
 func respondError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repository.ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusNotFound, err.Error())
 	case errors.Is(err, repository.ErrDuplicate), errors.Is(err, service.ErrEmailTaken):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusConflict, err.Error())
 	case errors.Is(err, repository.ErrKuotaPenuh), errors.Is(err, repository.ErrStatusInvalid):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrValidation):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrInvalidCredentials):
-		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, service.ErrForbidden):
-		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		respondErr(c, http.StatusForbidden, err.Error())
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "terjadi kesalahan pada server"})
+		respondErr(c, http.StatusInternalServerError, "terjadi kesalahan pada server")
 	}
 }

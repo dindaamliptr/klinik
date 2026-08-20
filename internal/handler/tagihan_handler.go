@@ -42,7 +42,7 @@ func (h *TagihanHandler) Bayar(c *gin.Context) {
 	}
 	var req bayarRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	tagihan, pembayaran, err := h.svc.Bayar(c.Request.Context(), id, req.Metode, req.JumlahBayar)

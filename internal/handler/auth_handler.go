@@ -27,7 +27,7 @@ type registerRequest struct {
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req registerRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	u, err := h.svc.Register(c.Request.Context(), service.RegisterInput{
@@ -49,7 +49,7 @@ type loginRequest struct {
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	token, u, err := h.svc.Login(c.Request.Context(), req.Email, req.Password)
@@ -66,7 +66,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 func (h *AuthHandler) Logout(c *gin.Context) {
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	if err := h.svc.Logout(c.Request.Context(), req.Email, req.Password); err != nil {

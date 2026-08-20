@@ -24,7 +24,7 @@ type poliklinikRequest struct {
 func (h *PoliklinikHandler) Create(c *gin.Context) {
 	var req poliklinikRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	p, err := h.svc.Create(c.Request.Context(), service.PoliklinikInput{Nama: req.Nama, Deskripsi: req.Deskripsi})
@@ -64,7 +64,7 @@ func (h *PoliklinikHandler) Update(c *gin.Context) {
 	}
 	var req poliklinikRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	p, err := h.svc.Update(c.Request.Context(), id, service.PoliklinikInput{Nama: req.Nama, Deskripsi: req.Deskripsi})

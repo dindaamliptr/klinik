@@ -117,22 +117,3 @@ Atau lewat command line dengan [Newman](https://www.npmjs.com/package/newman):
 ```bash
 npx newman run "postman/Klinik Antrian API.postman_collection.json"
 ```
-
-## Dokumentasi API
-
-- Spesifikasi OpenAPI 3.0: [`docs/openapi.yaml`](docs/openapi.yaml)
-- Swagger UI interaktif: jalankan server lalu buka `http://localhost:8080/docs/`
-
-## Endpoint Ringkas
-
-| Area       | Endpoint                                                                 |
-| ---------- | ------------------------------------------------------------------------- |
-| Auth       | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`            |
-| Poliklinik | `GET/POST /poliklinik`, `GET/PUT/DELETE /poliklinik/:id`                  |
-| Dokter     | `GET/POST /dokter`, `GET/PUT/DELETE /dokter/:id`                          |
-| Jadwal     | `GET/POST /jadwal`, `GET/PUT/DELETE /jadwal/:id` (bisa tambah `?tanggal=YYYY-MM-DD` untuk lihat `sisa_kuota`) |
-| Antrian    | `POST /antrian/ambil`, `GET /antrian/saya`, `PUT /antrian/:id/panggil`, `PUT /antrian/:id/batal`, `POST /antrian/:id/checkout`, `DELETE /antrian/:id` |
-| Tagihan    | `GET /tagihan/:id`, `POST /tagihan/:id/bayar`, `DELETE /tagihan/:id`      |
-
-Detail request/response lengkap ada di Swagger UI / `docs/openapi.yaml`.
-

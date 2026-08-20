@@ -29,17 +29,17 @@ type ambilNomorRequest struct {
 func (h *AntrianHandler) AmbilNomor(c *gin.Context) {
 	var req ambilNomorRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	jadwalID, ok := parseID(req.JadwalID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "jadwal_id tidak valid"})
+		respondErr(c, http.StatusBadRequest, "jadwal_id tidak valid")
 		return
 	}
 	tanggal, err := time.Parse("2006-01-02", req.Tanggal)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "format tanggal harus YYYY-MM-DD"})
+		respondErr(c, http.StatusBadRequest, "format tanggal harus YYYY-MM-DD")
 		return
 	}
 
@@ -65,7 +65,7 @@ func (h *AntrianHandler) ListAdmin(c *gin.Context) {
 	if raw := c.Query("poliklinik_id"); raw != "" {
 		id, ok := parseID(raw)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
+			respondErr(c, http.StatusBadRequest, "poliklinik_id tidak valid")
 			return
 		}
 		f.PoliklinikID = &id
@@ -73,7 +73,7 @@ func (h *AntrianHandler) ListAdmin(c *gin.Context) {
 	if raw := c.Query("tanggal"); raw != "" {
 		t, err := time.Parse("2006-01-02", raw)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "format tanggal harus YYYY-MM-DD"})
+			respondErr(c, http.StatusBadRequest, "format tanggal harus YYYY-MM-DD")
 			return
 		}
 		f.Tanggal = &t
@@ -102,7 +102,7 @@ func (h *AntrianHandler) Get(c *gin.Context) {
 		return
 	}
 	if middleware.UserRole(c) != model.RoleAdmin && a.PasienID != middleware.UserID(c) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "tidak memiliki akses ke resource ini"})
+		respondErr(c, http.StatusForbidden, "tidak memiliki akses ke resource ini")
 		return
 	}
 	respondSuccess(c, http.StatusOK, "antrian berhasil diambil", a)
@@ -157,7 +157,7 @@ func (h *AntrianHandler) Checkout(c *gin.Context) {
 	}
 	var req checkoutRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 

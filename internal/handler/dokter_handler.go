@@ -27,12 +27,12 @@ type dokterRequest struct {
 func (h *DokterHandler) Create(c *gin.Context) {
 	var req dokterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	poliID, ok := parseID(req.PoliklinikID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
+		respondErr(c, http.StatusBadRequest, "poliklinik_id tidak valid")
 		return
 	}
 	d, err := h.svc.Create(c.Request.Context(), service.DokterInput{Nama: req.Nama, PoliklinikID: poliID})
@@ -48,7 +48,7 @@ func (h *DokterHandler) List(c *gin.Context) {
 	if raw := c.Query("poliklinik_id"); raw != "" {
 		id, ok := parseID(raw)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
+			respondErr(c, http.StatusBadRequest, "poliklinik_id tidak valid")
 			return
 		}
 		poliklinikID = &id
@@ -81,12 +81,12 @@ func (h *DokterHandler) Update(c *gin.Context) {
 	}
 	var req dokterRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	poliID, ok := parseID(req.PoliklinikID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
+		respondErr(c, http.StatusBadRequest, "poliklinik_id tidak valid")
 		return
 	}
 	d, err := h.svc.Update(c.Request.Context(), id, service.DokterInput{Nama: req.Nama, PoliklinikID: poliID})

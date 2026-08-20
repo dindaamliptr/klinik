@@ -18,6 +18,17 @@ const (
 	ContextEmail  = "user_email"
 )
 
+// errorResponse menyamakan bentuk error dari middleware dengan yang dipakai package handler
+// (respondErr): {status: false, error: "..."}.
+type errorResponse struct {
+	Status bool   `json:"status"`
+	Error  string `json:"error"`
+}
+
+func abortErr(c *gin.Context, status int, message string) {
+	c.AbortWithStatusJSON(status, errorResponse{Status: false, Error: message})
+}
+
 // SessionChecker adalah kontrak minimum yang dibutuhkan Auth untuk menolak token yang
 // diterbitkan sebelum logout terakhir akun itu (lihat AuthHandler.Logout / AuthService.Logout).
 type SessionChecker interface {
@@ -30,22 +41,22 @@ func Auth(jwtSecret string, sessions SessionChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" || !strings.HasPrefix(header, "Bearer ") {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token tidak ditemukan"})
+			abortErr(c, http.StatusUnauthorized, "token tidak ditemukan")
 			return
 		}
 		tokenStr := strings.TrimPrefix(header, "Bearer ")
 		claims, err := service.ParseToken(tokenStr, jwtSecret)
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid atau kedaluwarsa"})
+			abortErr(c, http.StatusUnauthorized, "token tidak valid atau kedaluwarsa")
 			return
 		}
 		valid, err := sessions.IsSessionValid(c.Request.Context(), claims.UserID, claims.IssuedAt)
 		if err != nil {
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "terjadi kesalahan pada server"})
+			abortErr(c, http.StatusInternalServerError, "terjadi kesalahan pada server")
 			return
 		}
 		if !valid {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sesi sudah logout, silakan login ulang"})
+			abortErr(c, http.StatusUnauthorized, "sesi sudah logout, silakan login ulang")
 			return
 		}
 		c.Set(ContextUserID, claims.UserID)
@@ -63,7 +74,7 @@ func RequireRole(roles ...model.Role) gin.HandlerFunc {
 	}
 	return func(c *gin.Context) {
 		if !allowed[UserRole(c)] {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "tidak memiliki akses"})
+			abortErr(c, http.StatusForbidden, "tidak memiliki akses")
 			return
 		}
 		c.Next()

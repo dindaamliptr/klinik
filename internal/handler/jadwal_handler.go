@@ -19,7 +19,7 @@ func parseTanggalQuery(c *gin.Context) (*time.Time, bool) {
 	}
 	t, err := time.Parse("2006-01-02", raw)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "format tanggal harus YYYY-MM-DD"})
+		respondErr(c, http.StatusBadRequest, "format tanggal harus YYYY-MM-DD")
 		return nil, false
 	}
 	return &t, true
@@ -44,12 +44,12 @@ type jadwalRequest struct {
 func (h *JadwalHandler) Create(c *gin.Context) {
 	var req jadwalRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	dokterID, ok := parseID(req.DokterID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
+		respondErr(c, http.StatusBadRequest, "dokter_id tidak valid")
 		return
 	}
 	j, err := h.svc.Create(c.Request.Context(), service.JadwalInput{
@@ -67,7 +67,7 @@ func (h *JadwalHandler) List(c *gin.Context) {
 	if raw := c.Query("dokter_id"); raw != "" {
 		id, ok := parseID(raw)
 		if !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
+			respondErr(c, http.StatusBadRequest, "dokter_id tidak valid")
 			return
 		}
 		dokterID = &id
@@ -108,12 +108,12 @@ func (h *JadwalHandler) Update(c *gin.Context) {
 	}
 	var req jadwalRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
 	dokterID, ok := parseID(req.DokterID)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "dokter_id tidak valid"})
+		respondErr(c, http.StatusBadRequest, "dokter_id tidak valid")
 		return
 	}
 	j, err := h.svc.Update(c.Request.Context(), id, service.JadwalInput{

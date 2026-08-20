@@ -61,8 +61,6 @@ func (r *UserRepository) GetByID(ctx context.Context, id int64) (*model.User, er
 	return &u, nil
 }
 
-// InvalidateSessions membuat SEMUA token JWT milik user ini langsung tidak berlaku lagi
-// (dipakai saat logout), tanpa perlu tabel blacklist terpisah -- lihat IsSessionValid.
 func (r *UserRepository) InvalidateSessions(ctx context.Context, userID int64) error {
 	const q = `UPDATE users SET session_invalidated_at = ? WHERE id = ?`
 	res, err := r.db.ExecContext(ctx, q, time.Now(), userID)
@@ -79,8 +77,6 @@ func (r *UserRepository) InvalidateSessions(ctx context.Context, userID int64) e
 	return nil
 }
 
-// IsSessionValid dipakai middleware Auth untuk menolak token yang diterbitkan sebelum logout
-// terakhir. Token tanpa riwayat logout (session_invalidated_at NULL) selalu valid.
 func (r *UserRepository) IsSessionValid(ctx context.Context, userID int64, issuedAt time.Time) (bool, error) {
 	const q = `SELECT session_invalidated_at FROM users WHERE id = ?`
 	var invalidatedAt sql.NullTime

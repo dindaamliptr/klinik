@@ -18,7 +18,7 @@ func parseID(raw string) (int64, bool) {
 func requireIDParam(c *gin.Context, name string) (int64, bool) {
 	id, ok := parseID(c.Param(name))
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": name + " tidak valid"})
+		respondErr(c, http.StatusBadRequest, name+" tidak valid")
 		return 0, false
 	}
 	return id, true

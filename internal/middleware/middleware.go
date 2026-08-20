@@ -21,7 +21,7 @@ func Logger() gin.HandlerFunc {
 func Recovery() gin.HandlerFunc {
 	return gin.CustomRecovery(func(c *gin.Context, recovered any) {
 		log.Printf("panic recovered: %v", recovered)
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "terjadi kesalahan pada server"})
+		abortErr(c, http.StatusInternalServerError, "terjadi kesalahan pada server")
 	})
 }
 
