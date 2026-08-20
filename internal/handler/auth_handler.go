@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"klinik-antrian-api/internal/middleware"
 	"klinik-antrian-api/internal/service"
 )
 
@@ -60,16 +61,17 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	respondSuccess(c, http.StatusOK, "login berhasil", gin.H{"access_token": token, "token_type": "Bearer", "user": u})
 }
 
-// Logout memverifikasi email+password (payload sama seperti Login), lalu membuat SEMUA
-// token JWT milik akun itu langsung tidak berlaku lagi -- berlaku sama untuk admin maupun
-// pasien, tidak perlu endpoint terpisah.
+// Logout memverifikasi email+password (payload sama seperti Login) DAN mensyaratkan Bearer
+// token yang sedang dipakai (lewat middleware Auth) benar-benar milik akun yang sama --
+// bukan cuma tahu passwordnya. Setelah lolos, SEMUA token JWT milik akun itu langsung tidak
+// berlaku lagi. Berlaku sama untuk admin maupun pasien, tidak perlu endpoint terpisah.
 func (h *AuthHandler) Logout(c *gin.Context) {
 	var req loginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		respondErr(c, http.StatusBadRequest, "payload tidak valid: "+err.Error())
 		return
 	}
-	if err := h.svc.Logout(c.Request.Context(), req.Email, req.Password); err != nil {
+	if err := h.svc.Logout(c.Request.Context(), middleware.UserID(c), req.Email, req.Password); err != nil {
 		respondError(c, err)
 		return
 	}

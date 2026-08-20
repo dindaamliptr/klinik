@@ -23,7 +23,7 @@ semua lewat satu API yang sama, menggantikan proses antrian manual (kertas/nomor
 
 ## Core Features
 
-- Autentikasi berbasis JWT (role `admin` dan `pasien`), dengan logout sungguhan (email+password) yang langsung menginvalidasi semua sesi akun itu
+- Autentikasi berbasis JWT (role `admin` dan `pasien`), dengan logout sungguhan (email+password **dan** Bearer token milik akun yang sama) yang langsung menginvalidasi semua sesi akun itu
 - CRUD data master: poliklinik, dokter, jadwal dokter — soft delete konsisten (`is_deleted` + `deleted_at`) di semua tabel, termasuk data transaksional
 - Nomor STR dokter dibuat otomatis (`STR-<KODE POLIKLINIK>-<urut>`), tidak diinput manual
 - Pengambilan nomor antrian yang aman dari race condition & kuota berlebih; sisa kuota per tanggal bisa dicek dulu lewat `GET /jadwal?tanggal=...` sebelum ambil nomor

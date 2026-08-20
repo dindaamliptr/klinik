@@ -154,10 +154,12 @@ func ParseToken(tokenString, secret string) (*Claims, error) {
 	return &Claims{UserID: userID, Email: email, Role: model.Role(role), IssuedAt: time.Unix(int64(iat), 0)}, nil
 }
 
-// Logout memverifikasi email+password (sama seperti Login), lalu membuat SEMUA token JWT
-// milik akun itu langsung tidak berlaku lagi -- bukan cuma token yang sedang dipakai.
-// Berlaku sama untuk admin maupun pasien, tidak dibedakan lewat kode.
-func (s *AuthService) Logout(ctx context.Context, email, password string) error {
+// Logout memverifikasi email+password (sama seperti Login) DAN memastikan token yang sedang
+// dipakai (callerID, dari middleware Auth) benar-benar milik akun yang sama -- jadi tidak
+// cukup cuma tahu password orang lain, harus sedang login sebagai akun itu juga. Setelah
+// lolos, SEMUA token JWT milik akun itu langsung tidak berlaku lagi, bukan cuma yang sedang
+// dipakai. Berlaku sama untuk admin maupun pasien, tidak dibedakan lewat kode.
+func (s *AuthService) Logout(ctx context.Context, callerID int64, email, password string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	u, err := s.users.GetByEmail(ctx, email)
 	if errors.Is(err, repository.ErrNotFound) {
@@ -168,6 +170,9 @@ func (s *AuthService) Logout(ctx context.Context, email, password string) error 
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return ErrInvalidCredentials
+	}
+	if u.ID != callerID {
+		return fmt.Errorf("%w: token yang dipakai bukan milik akun ini", ErrForbidden)
 	}
 	return s.sessions.InvalidateSessions(ctx, u.ID)
 }

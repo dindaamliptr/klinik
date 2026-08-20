@@ -39,9 +39,10 @@ func New(h Handlers, jwtSecret string, sessions middleware.SessionChecker) *gin.
 		auth := api.Group("/auth")
 		auth.POST("/register", h.Auth.Register)
 		auth.POST("/login", h.Auth.Login)
-		// Logout diverifikasi lewat email+password (bukan Bearer token), jadi tidak perlu
-		// authMiddleware -- sama seperti Login, endpoint ini publik.
-		auth.POST("/logout", h.Auth.Logout)
+		// Logout butuh dua hal sekaligus: Bearer token yang masih valid (authMiddleware) DAN
+		// email+password yang cocok dengan pemilik token itu -- supaya tidak cukup cuma tahu
+		// password orang lain untuk logout-kan akun mereka.
+		auth.POST("/logout", authMiddleware, h.Auth.Logout)
 
 		poliklinik := api.Group("/poliklinik")
 		poliklinik.GET("", h.Poliklinik.List)
