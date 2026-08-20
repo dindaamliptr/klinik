@@ -2,12 +2,28 @@ package handler
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/service"
 )
+
+// parseTanggalQuery membaca query param ?tanggal=YYYY-MM-DD (opsional). Dipakai List/Get
+// jadwal untuk menampilkan sisa_kuota di tanggal itu kalau diminta.
+func parseTanggalQuery(c *gin.Context) (*time.Time, bool) {
+	raw := c.Query("tanggal")
+	if raw == "" {
+		return nil, true
+	}
+	t, err := time.Parse("2006-01-02", raw)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "format tanggal harus YYYY-MM-DD"})
+		return nil, false
+	}
+	return &t, true
+}
 
 type JadwalHandler struct {
 	svc *service.JadwalService
@@ -43,7 +59,7 @@ func (h *JadwalHandler) Create(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": j})
+	respondSuccess(c, http.StatusCreated, "jadwal berhasil dibuat", j)
 }
 
 func (h *JadwalHandler) List(c *gin.Context) {
@@ -56,12 +72,16 @@ func (h *JadwalHandler) List(c *gin.Context) {
 		}
 		dokterID = &id
 	}
-	items, err := h.svc.List(c.Request.Context(), dokterID)
+	tanggal, ok := parseTanggalQuery(c)
+	if !ok {
+		return
+	}
+	items, err := h.svc.List(c.Request.Context(), dokterID, tanggal)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items})
+	respondSuccess(c, http.StatusOK, "daftar jadwal berhasil diambil", items)
 }
 
 func (h *JadwalHandler) Get(c *gin.Context) {
@@ -69,12 +89,16 @@ func (h *JadwalHandler) Get(c *gin.Context) {
 	if !ok {
 		return
 	}
-	j, err := h.svc.GetByID(c.Request.Context(), id)
+	tanggal, ok := parseTanggalQuery(c)
+	if !ok {
+		return
+	}
+	j, err := h.svc.GetByID(c.Request.Context(), id, tanggal)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": j})
+	respondSuccess(c, http.StatusOK, "jadwal berhasil diambil", j)
 }
 
 func (h *JadwalHandler) Update(c *gin.Context) {
@@ -99,7 +123,7 @@ func (h *JadwalHandler) Update(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": j})
+	respondSuccess(c, http.StatusOK, "jadwal berhasil diperbarui", j)
 }
 
 func (h *JadwalHandler) Delete(c *gin.Context) {
@@ -111,5 +135,5 @@ func (h *JadwalHandler) Delete(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.Status(http.StatusNoContent)
+	respondSuccess(c, http.StatusOK, "jadwal berhasil dihapus", nil)
 }

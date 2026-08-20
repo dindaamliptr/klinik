@@ -37,7 +37,7 @@ func (r *DokterRepository) List(ctx context.Context, poliklinikID *int64) ([]mod
 	const q = `
 		SELECT id, nama, no_str, poliklinik_id, created_at, updated_at
 		FROM dokter
-		WHERE deleted_at IS NULL AND (? IS NULL OR poliklinik_id = ?)
+		WHERE is_deleted = 0 AND (? IS NULL OR poliklinik_id = ?)
 		ORDER BY id ASC`
 	rows, err := r.db.QueryContext(ctx, q, poliklinikID, poliklinikID)
 	if err != nil {
@@ -59,7 +59,7 @@ func (r *DokterRepository) List(ctx context.Context, poliklinikID *int64) ([]mod
 func (r *DokterRepository) GetByID(ctx context.Context, id int64) (*model.Dokter, error) {
 	const q = `
 		SELECT id, nama, no_str, poliklinik_id, created_at, updated_at
-		FROM dokter WHERE id = ? AND deleted_at IS NULL`
+		FROM dokter WHERE id = ? AND is_deleted = 0`
 	var d model.Dokter
 	err := r.db.QueryRowContext(ctx, q, id).Scan(&d.ID, &d.Nama, &d.NoSTR, &d.PoliklinikID, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
@@ -68,12 +68,14 @@ func (r *DokterRepository) GetByID(ctx context.Context, id int64) (*model.Dokter
 	return &d, nil
 }
 
+// Update sengaja tidak menyentuh kolom no_str: nomor STR dibuat sekali otomatis saat dokter
+// dibuat (lihat DokterService.generateNoSTR) dan tetap sama selamanya.
 func (r *DokterRepository) Update(ctx context.Context, d *model.Dokter) error {
 	const q = `
-		UPDATE dokter SET nama = ?, no_str = ?, poliklinik_id = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL`
+		UPDATE dokter SET nama = ?, poliklinik_id = ?, updated_at = ?
+		WHERE id = ? AND is_deleted = 0`
 	now := time.Now()
-	res, err := r.db.ExecContext(ctx, q, d.Nama, d.NoSTR, d.PoliklinikID, now, d.ID)
+	res, err := r.db.ExecContext(ctx, q, d.Nama, d.PoliklinikID, now, d.ID)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -85,11 +87,26 @@ func (r *DokterRepository) Update(ctx context.Context, d *model.Dokter) error {
 		return ErrNotFound
 	}
 	d.UpdatedAt = now
+	if err := r.db.QueryRowContext(ctx, `SELECT no_str, created_at FROM dokter WHERE id = ?`, d.ID).Scan(&d.NoSTR, &d.CreatedAt); err != nil {
+		return mapErr(err)
+	}
 	return nil
 }
 
+// CountByPoliklinik menghitung SELURUH dokter yang pernah dibuat di suatu poliklinik,
+// termasuk yang sudah soft delete, supaya nomor urut no_str otomatis tidak pernah tabrakan
+// dengan no_str lama yang masih tersimpan (kolom no_str punya UNIQUE constraint).
+func (r *DokterRepository) CountByPoliklinik(ctx context.Context, poliklinikID int64) (int, error) {
+	const q = `SELECT COUNT(*) FROM dokter WHERE poliklinik_id = ?`
+	var n int
+	if err := r.db.QueryRowContext(ctx, q, poliklinikID).Scan(&n); err != nil {
+		return 0, mapErr(err)
+	}
+	return n, nil
+}
+
 func (r *DokterRepository) Delete(ctx context.Context, id int64) error {
-	const q = `UPDATE dokter SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`
+	const q = `UPDATE dokter SET is_deleted = 1, deleted_at = ? WHERE id = ? AND is_deleted = 0`
 	res, err := r.db.ExecContext(ctx, q, time.Now(), id)
 	if err != nil {
 		return mapErr(err)

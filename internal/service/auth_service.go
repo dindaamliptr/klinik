@@ -22,14 +22,21 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id int64) (*model.User, error)
 }
 
+// SessionInvalidator adalah kontrak minimum yang dibutuhkan AuthService untuk membuat semua
+// token milik satu user langsung tidak berlaku lagi (dipakai saat logout).
+type SessionInvalidator interface {
+	InvalidateSessions(ctx context.Context, userID int64) error
+}
+
 type AuthService struct {
 	users     UserRepository
+	sessions  SessionInvalidator
 	jwtSecret string
 	jwtExpiry time.Duration
 }
 
-func NewAuthService(users UserRepository, jwtSecret string, jwtExpiry time.Duration) *AuthService {
-	return &AuthService{users: users, jwtSecret: jwtSecret, jwtExpiry: jwtExpiry}
+func NewAuthService(users UserRepository, sessions SessionInvalidator, jwtSecret string, jwtExpiry time.Duration) *AuthService {
+	return &AuthService{users: users, sessions: sessions, jwtSecret: jwtSecret, jwtExpiry: jwtExpiry}
 }
 
 type RegisterInput struct {
@@ -112,9 +119,10 @@ func (s *AuthService) generateToken(u *model.User) (string, error) {
 
 // Claims merepresentasikan payload token yang telah diverifikasi.
 type Claims struct {
-	UserID int64
-	Email  string
-	Role   model.Role
+	UserID   int64
+	Email    string
+	Role     model.Role
+	IssuedAt time.Time
 }
 
 // ParseToken memverifikasi signature & masa berlaku token, lalu mengekstrak claims.
@@ -141,6 +149,25 @@ func ParseToken(tokenString, secret string) (*Claims, error) {
 	}
 	email, _ := claims["email"].(string)
 	role, _ := claims["role"].(string)
+	iat, _ := claims["iat"].(float64)
 
-	return &Claims{UserID: userID, Email: email, Role: model.Role(role)}, nil
+	return &Claims{UserID: userID, Email: email, Role: model.Role(role), IssuedAt: time.Unix(int64(iat), 0)}, nil
+}
+
+// Logout memverifikasi email+password (sama seperti Login), lalu membuat SEMUA token JWT
+// milik akun itu langsung tidak berlaku lagi -- bukan cuma token yang sedang dipakai.
+// Berlaku sama untuk admin maupun pasien, tidak dibedakan lewat kode.
+func (s *AuthService) Logout(ctx context.Context, email, password string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+	u, err := s.users.GetByEmail(ctx, email)
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+		return ErrInvalidCredentials
+	}
+	return s.sessions.InvalidateSessions(ctx, u.ID)
 }

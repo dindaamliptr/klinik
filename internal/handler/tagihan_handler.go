@@ -26,7 +26,7 @@ func (h *TagihanHandler) Get(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": t})
+	respondSuccess(c, http.StatusOK, "tagihan berhasil diambil", t)
 }
 
 type bayarRequest struct {
@@ -50,5 +50,17 @@ func (h *TagihanHandler) Bayar(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"tagihan": tagihan, "pembayaran": pembayaran}})
+	respondSuccess(c, http.StatusOK, "pembayaran berhasil, tagihan lunas", gin.H{"tagihan": tagihan, "pembayaran": pembayaran})
+}
+
+func (h *TagihanHandler) Delete(c *gin.Context) {
+	id, ok := requireIDParam(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondSuccess(c, http.StatusOK, "tagihan berhasil dihapus", nil)
 }

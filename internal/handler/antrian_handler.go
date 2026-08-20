@@ -48,7 +48,7 @@ func (h *AntrianHandler) AmbilNomor(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": a})
+	respondSuccess(c, http.StatusCreated, "nomor antrian berhasil diambil", a)
 }
 
 func (h *AntrianHandler) ListMine(c *gin.Context) {
@@ -57,7 +57,7 @@ func (h *AntrianHandler) ListMine(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items})
+	respondSuccess(c, http.StatusOK, "daftar antrian saya berhasil diambil", items)
 }
 
 func (h *AntrianHandler) ListAdmin(c *gin.Context) {
@@ -88,7 +88,7 @@ func (h *AntrianHandler) ListAdmin(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items})
+	respondSuccess(c, http.StatusOK, "daftar antrian berhasil diambil", items)
 }
 
 func (h *AntrianHandler) Get(c *gin.Context) {
@@ -105,7 +105,7 @@ func (h *AntrianHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "tidak memiliki akses ke resource ini"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": a})
+	respondSuccess(c, http.StatusOK, "antrian berhasil diambil", a)
 }
 
 // Panggil dipakai petugas/admin untuk memanggil pasien berikutnya (status: menunggu -> dipanggil).
@@ -119,7 +119,7 @@ func (h *AntrianHandler) Panggil(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": a})
+	respondSuccess(c, http.StatusOK, "pasien berhasil dipanggil", a)
 }
 
 // Batal membatalkan antrian; pasien hanya boleh membatalkan miliknya sendiri.
@@ -133,7 +133,7 @@ func (h *AntrianHandler) Batal(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": a})
+	respondSuccess(c, http.StatusOK, "antrian berhasil dibatalkan", a)
 }
 
 type checkoutItemRequest struct {
@@ -175,5 +175,17 @@ func (h *AntrianHandler) Checkout(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"kunjungan": kunjungan, "tagihan": tagihan}})
+	respondSuccess(c, http.StatusCreated, "checkout berhasil, tagihan diterbitkan", gin.H{"kunjungan": kunjungan, "tagihan": tagihan})
+}
+
+func (h *AntrianHandler) Delete(c *gin.Context) {
+	id, ok := requireIDParam(c, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Delete(c.Request.Context(), id); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondSuccess(c, http.StatusOK, "antrian berhasil dihapus", nil)
 }

@@ -10,6 +10,7 @@ import (
 type TagihanRepository interface {
 	GetByID(ctx context.Context, id int64) (*model.Tagihan, error)
 	Bayar(ctx context.Context, tagihanID int64, metode string, jumlahBayar float64) (*model.Tagihan, *model.Pembayaran, error)
+	Delete(ctx context.Context, id int64) error
 }
 
 type TagihanService struct {
@@ -26,7 +27,6 @@ func (s *TagihanService) GetByID(ctx context.Context, id int64) (*model.Tagihan,
 
 var metodeValid = map[string]bool{"tunai": true, "debit": true, "kredit": true, "qris": true, "transfer": true}
 
-// Bayar adalah entry point untuk transaksi kompleks tambahan (lihat TagihanRepository.Bayar).
 func (s *TagihanService) Bayar(ctx context.Context, tagihanID int64, metode string, jumlahBayar float64) (*model.Tagihan, *model.Pembayaran, error) {
 	if !metodeValid[metode] {
 		return nil, nil, fmt.Errorf("%w: metode pembayaran harus salah satu dari tunai/debit/kredit/qris/transfer", ErrValidation)
@@ -35,4 +35,8 @@ func (s *TagihanService) Bayar(ctx context.Context, tagihanID int64, metode stri
 		return nil, nil, fmt.Errorf("%w: jumlah_bayar harus lebih dari 0", ErrValidation)
 	}
 	return s.repo.Bayar(ctx, tagihanID, metode, jumlahBayar)
+}
+
+func (s *TagihanService) Delete(ctx context.Context, id int64) error {
+	return s.repo.Delete(ctx, id)
 }

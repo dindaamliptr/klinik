@@ -18,6 +18,7 @@ type AntrianRepository interface {
 	Panggil(ctx context.Context, id int64) (*model.Antrian, error)
 	Batal(ctx context.Context, id int64) (*model.Antrian, error)
 	Checkout(ctx context.Context, antrianID int64, catatan, diagnosa string, items []repository.CheckoutItem) (*model.Kunjungan, *model.Tagihan, error)
+	Delete(ctx context.Context, id int64) error
 }
 
 type AntrianService struct {
@@ -107,4 +108,8 @@ func (s *AntrianService) Checkout(ctx context.Context, antrianID int64, in Check
 		})
 	}
 	return s.repo.Checkout(ctx, antrianID, in.Catatan, in.Diagnosa, items)
+}
+
+func (s *AntrianService) Delete(ctx context.Context, id int64) error {
+	return s.repo.Delete(ctx, id)
 }

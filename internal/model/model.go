@@ -75,6 +75,9 @@ type JadwalDokter struct {
 	JamMulai     string    `json:"jam_mulai"`
 	JamSelesai   string    `json:"jam_selesai"`
 	Kuota        int       `json:"kuota"`
+	// SisaKuota hanya terisi kalau caller minta lewat query param ?tanggal=YYYY-MM-DD;
+	// nil (dihilangkan dari JSON) kalau tanggal tidak diminta.
+	SisaKuota    *int      `json:"sisa_kuota,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

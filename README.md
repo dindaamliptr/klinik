@@ -23,11 +23,13 @@ semua lewat satu API yang sama, menggantikan proses antrian manual (kertas/nomor
 
 ## Core Features
 
-- Autentikasi berbasis JWT (role `admin` dan `pasien`)
-- CRUD data master: poliklinik, dokter, jadwal dokter (soft delete)
-- Pengambilan nomor antrian yang aman dari race condition & kuota berlebih
+- Autentikasi berbasis JWT (role `admin` dan `pasien`), dengan logout sungguhan (email+password) yang langsung menginvalidasi semua sesi akun itu
+- CRUD data master: poliklinik, dokter, jadwal dokter — soft delete konsisten (`is_deleted` + `deleted_at`) di semua tabel, termasuk data transaksional
+- Nomor STR dokter dibuat otomatis (`STR-<KODE POLIKLINIK>-<urut>`), tidak diinput manual
+- Pengambilan nomor antrian yang aman dari race condition & kuota berlebih; sisa kuota per tanggal bisa dicek dulu lewat `GET /jadwal?tanggal=...` sebelum ambil nomor
 - Checkout kunjungan: diagnosa + rincian layanan (multi-item) + tagihan dalam satu transaksi
 - Pembayaran tagihan dengan proteksi double payment
+- Setiap response sukses maupun gagal selalu punya pesan (`message`/`error`) yang jelas, bukan cuma status code
 - Dokumentasi API interaktif (Swagger UI)
 
 ## Tech Stack
@@ -88,6 +90,34 @@ docker compose down
 
 Tambahkan `-v` (`docker compose down -v`) kalau ingin ikut menghapus volume data MySQL.
 
+## Testing
+
+Test end-to-end (E2E) disediakan sebagai koleksi Postman di
+[`postman/Klinik Antrian API.postman_collection.json`](<postman/Klinik Antrian API.postman_collection.json>),
+menjalankan seluruh alur lewat HTTP sungguhan: registrasi, login, logout, CRUD data master,
+kedua transaksi kompleks (ambil nomor & checkout), dan pembayaran tagihan — termasuk
+jalur negatif (RBAC, kuota penuh, transisi status tidak valid, double payment, sesi yang
+sudah logout). Setiap request punya `pm.test(...)` untuk verifikasi status code & isi
+response, plus satu script ringkasan berhasil/gagal di level collection yang jalan otomatis
+setelah tiap request. Data unik (email, nama poliklinik) di-generate otomatis per run lewat
+script pre-request, sehingga aman dijalankan berulang kali.
+
+1. Import file collection ke Postman (variable `base_url_root` sudah default ke
+   `http://localhost:8080`, tinggal ubah kalau server jalan di alamat lain).
+2. Pastikan server sudah jalan (migrasi + seed admin otomatis).
+3. Jalankan lewat **Collection Runner** dari folder paling atas (`Auth`) sampai paling
+   bawah (`Cleanup`) — folder dieksekusi berurutan karena tiap request memakai data yang
+   dibuat request sebelumnya.
+
+Folder terakhir, **Cleanup**, bersifat opsional dan menghapus data yang dibuat selama
+test.
+
+Atau lewat command line dengan [Newman](https://www.npmjs.com/package/newman):
+
+```bash
+npx newman run "postman/Klinik Antrian API.postman_collection.json"
+```
+
 ## Dokumentasi API
 
 - Spesifikasi OpenAPI 3.0: [`docs/openapi.yaml`](docs/openapi.yaml)
@@ -97,12 +127,12 @@ Tambahkan `-v` (`docker compose down -v`) kalau ingin ikut menghapus volume data
 
 | Area       | Endpoint                                                                 |
 | ---------- | ------------------------------------------------------------------------- |
-| Auth       | `POST /auth/register`, `POST /auth/login`                                 |
+| Auth       | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`            |
 | Poliklinik | `GET/POST /poliklinik`, `GET/PUT/DELETE /poliklinik/:id`                  |
 | Dokter     | `GET/POST /dokter`, `GET/PUT/DELETE /dokter/:id`                          |
-| Jadwal     | `GET/POST /jadwal`, `GET/PUT/DELETE /jadwal/:id`                          |
-| Antrian    | `POST /antrian/ambil`, `GET /antrian/saya`, `PUT /antrian/:id/panggil`, `PUT /antrian/:id/batal`, `POST /antrian/:id/checkout` |
-| Tagihan    | `GET /tagihan/:id`, `POST /tagihan/:id/bayar`                             |
+| Jadwal     | `GET/POST /jadwal`, `GET/PUT/DELETE /jadwal/:id` (bisa tambah `?tanggal=YYYY-MM-DD` untuk lihat `sisa_kuota`) |
+| Antrian    | `POST /antrian/ambil`, `GET /antrian/saya`, `PUT /antrian/:id/panggil`, `PUT /antrian/:id/batal`, `POST /antrian/:id/checkout`, `DELETE /antrian/:id` |
+| Tagihan    | `GET /tagihan/:id`, `POST /tagihan/:id/bayar`, `DELETE /tagihan/:id`      |
 
 Detail request/response lengkap ada di Swagger UI / `docs/openapi.yaml`.
 

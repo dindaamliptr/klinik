@@ -27,9 +27,10 @@ func scanAntrian(row interface{ Scan(...any) error }, a *model.Antrian) error {
 	)
 }
 
-// AmbilNomor mengunci baris jadwal yang dituju untuk menyerialkan pengambilan nomor antar
-// request konkuren, menghitung nomor urut berikutnya, lalu memastikan kuota belum penuh
-// sebelum menyisipkan baris antrian baru.
+func dateOnly(t time.Time) string {
+	return t.Format("2006-01-02")
+}
+
 func (r *AntrianRepository) AmbilNomor(ctx context.Context, pasienID, jadwalID int64, tanggal time.Time) (*model.Antrian, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -39,7 +40,7 @@ func (r *AntrianRepository) AmbilNomor(ctx context.Context, pasienID, jadwalID i
 
 	var dokterID, poliklinikID int64
 	var kuota int
-	err = tx.QueryRowContext(ctx, `SELECT dokter_id, poliklinik_id, kuota FROM jadwal_dokter WHERE id = ? FOR UPDATE`, jadwalID).
+	err = tx.QueryRowContext(ctx, `SELECT dokter_id, poliklinik_id, kuota FROM jadwal_dokter WHERE id = ? AND is_deleted = 0 FOR UPDATE`, jadwalID).
 		Scan(&dokterID, &poliklinikID, &kuota)
 	if err != nil {
 		return nil, mapErr(err)
@@ -49,7 +50,7 @@ func (r *AntrianRepository) AmbilNomor(ctx context.Context, pasienID, jadwalID i
 	err = tx.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM antrian
 		WHERE jadwal_id = ? AND tanggal = ? AND status <> 'batal'`,
-		jadwalID, tanggal,
+		jadwalID, dateOnly(tanggal),
 	).Scan(&terpakai)
 	if err != nil {
 		return nil, mapErr(err)
@@ -63,7 +64,7 @@ func (r *AntrianRepository) AmbilNomor(ctx context.Context, pasienID, jadwalID i
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO antrian (nomor_antrian, pasien_id, jadwal_id, dokter_id, poliklinik_id, tanggal, status, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		nomor, pasienID, jadwalID, dokterID, poliklinikID, tanggal, model.AntrianMenunggu, now, now,
+		nomor, pasienID, jadwalID, dokterID, poliklinikID, dateOnly(tanggal), model.AntrianMenunggu, now, now,
 	)
 	if err != nil {
 		return nil, mapErr(err)
@@ -84,17 +85,32 @@ func (r *AntrianRepository) AmbilNomor(ctx context.Context, pasienID, jadwalID i
 	}, nil
 }
 
+func (r *AntrianRepository) CountAktif(ctx context.Context, jadwalID int64, tanggal time.Time) (int, error) {
+	const q = `SELECT COUNT(*) FROM antrian WHERE jadwal_id = ? AND tanggal = ? AND status <> 'batal'`
+	var n int
+	if err := r.db.QueryRowContext(ctx, q, jadwalID, dateOnly(tanggal)).Scan(&n); err != nil {
+		return 0, mapErr(err)
+	}
+	return n, nil
+}
+
 func (r *AntrianRepository) GetByID(ctx context.Context, id int64) (*model.Antrian, error) {
 	var a model.Antrian
-	if err := scanAntrian(r.db.QueryRowContext(ctx, antrianSelect+` WHERE id = ?`, id), &a); err != nil {
+	if err := scanAntrian(r.db.QueryRowContext(ctx, antrianSelect+` WHERE id = ? AND is_deleted = 0`, id), &a); err != nil {
 		return nil, mapErr(err)
 	}
 	return &a, nil
 }
 
 func (r *AntrianRepository) List(ctx context.Context, f ListAntrianFilter) ([]model.Antrian, error) {
+	var tanggal *string
+	if f.Tanggal != nil {
+		s := dateOnly(*f.Tanggal)
+		tanggal = &s
+	}
 	q := antrianSelect + `
-		WHERE (? IS NULL OR pasien_id = ?)
+		WHERE is_deleted = 0
+		  AND (? IS NULL OR pasien_id = ?)
 		  AND (? IS NULL OR poliklinik_id = ?)
 		  AND (? IS NULL OR tanggal = ?)
 		  AND (? IS NULL OR status = ?)
@@ -102,7 +118,7 @@ func (r *AntrianRepository) List(ctx context.Context, f ListAntrianFilter) ([]mo
 	rows, err := r.db.QueryContext(ctx, q,
 		f.PasienID, f.PasienID,
 		f.PoliklinikID, f.PoliklinikID,
-		f.Tanggal, f.Tanggal,
+		tanggal, tanggal,
 		f.Status, f.Status,
 	)
 	if err != nil {
@@ -140,7 +156,7 @@ func (r *AntrianRepository) transitionStatus(ctx context.Context, id int64, allo
 	defer tx.Rollback()
 
 	var current model.AntrianStatus
-	err = tx.QueryRowContext(ctx, `SELECT status FROM antrian WHERE id = ? FOR UPDATE`, id).Scan(&current)
+	err = tx.QueryRowContext(ctx, `SELECT status FROM antrian WHERE id = ? AND is_deleted = 0 FOR UPDATE`, id).Scan(&current)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -161,7 +177,7 @@ func (r *AntrianRepository) transitionStatus(ctx context.Context, id int64, allo
 	}
 
 	var a model.Antrian
-	if err := scanAntrian(tx.QueryRowContext(ctx, antrianSelect+` WHERE id = ?`, id), &a); err != nil {
+	if err := scanAntrian(tx.QueryRowContext(ctx, antrianSelect+` WHERE id = ? AND is_deleted = 0`, id), &a); err != nil {
 		return nil, mapErr(err)
 	}
 
@@ -171,9 +187,6 @@ func (r *AntrianRepository) transitionStatus(ctx context.Context, id int64, allo
 	return &a, nil
 }
 
-// Checkout menyelesaikan kunjungan: mencatat rincian layanan/tindakan, menghitung total,
-// membuat tagihan, lalu menandai antrian sebagai selesai — seluruhnya dalam satu transaksi.
-// Hanya antrian berstatus dipanggil yang boleh di-checkout.
 func (r *AntrianRepository) Checkout(ctx context.Context, antrianID int64, catatan, diagnosa string, items []CheckoutItem) (*model.Kunjungan, *model.Tagihan, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -182,7 +195,7 @@ func (r *AntrianRepository) Checkout(ctx context.Context, antrianID int64, catat
 	defer tx.Rollback()
 
 	var status model.AntrianStatus
-	err = tx.QueryRowContext(ctx, `SELECT status FROM antrian WHERE id = ? FOR UPDATE`, antrianID).Scan(&status)
+	err = tx.QueryRowContext(ctx, `SELECT status FROM antrian WHERE id = ? AND is_deleted = 0 FOR UPDATE`, antrianID).Scan(&status)
 	if err != nil {
 		return nil, nil, mapErr(err)
 	}
@@ -252,4 +265,21 @@ func (r *AntrianRepository) Checkout(ctx context.Context, antrianID int64, catat
 		return nil, nil, err
 	}
 	return k, t, nil
+}
+
+func (r *AntrianRepository) Delete(ctx context.Context, id int64) error {
+	const q = `UPDATE antrian SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND is_deleted = 0`
+	now := time.Now()
+	res, err := r.db.ExecContext(ctx, q, now, now, id)
+	if err != nil {
+		return mapErr(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return mapErr(err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

@@ -36,7 +36,7 @@ func (r *PoliklinikRepository) Create(ctx context.Context, p *model.Poliklinik) 
 func (r *PoliklinikRepository) List(ctx context.Context) ([]model.Poliklinik, error) {
 	const q = `
 		SELECT id, nama, deskripsi, created_at, updated_at
-		FROM poliklinik WHERE deleted_at IS NULL ORDER BY id ASC`
+		FROM poliklinik WHERE is_deleted = 0 ORDER BY id ASC`
 	rows, err := r.db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, mapErr(err)
@@ -57,7 +57,7 @@ func (r *PoliklinikRepository) List(ctx context.Context) ([]model.Poliklinik, er
 func (r *PoliklinikRepository) GetByID(ctx context.Context, id int64) (*model.Poliklinik, error) {
 	const q = `
 		SELECT id, nama, deskripsi, created_at, updated_at
-		FROM poliklinik WHERE id = ? AND deleted_at IS NULL`
+		FROM poliklinik WHERE id = ? AND is_deleted = 0`
 	var p model.Poliklinik
 	err := r.db.QueryRowContext(ctx, q, id).Scan(&p.ID, &p.Nama, &p.Deskripsi, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
@@ -69,7 +69,7 @@ func (r *PoliklinikRepository) GetByID(ctx context.Context, id int64) (*model.Po
 func (r *PoliklinikRepository) Update(ctx context.Context, p *model.Poliklinik) error {
 	const q = `
 		UPDATE poliklinik SET nama = ?, deskripsi = ?, updated_at = ?
-		WHERE id = ? AND deleted_at IS NULL`
+		WHERE id = ? AND is_deleted = 0`
 	now := time.Now()
 	res, err := r.db.ExecContext(ctx, q, p.Nama, p.Deskripsi, now, p.ID)
 	if err != nil {
@@ -83,11 +83,14 @@ func (r *PoliklinikRepository) Update(ctx context.Context, p *model.Poliklinik) 
 		return ErrNotFound
 	}
 	p.UpdatedAt = now
+	if err := r.db.QueryRowContext(ctx, `SELECT created_at FROM poliklinik WHERE id = ?`, p.ID).Scan(&p.CreatedAt); err != nil {
+		return mapErr(err)
+	}
 	return nil
 }
 
 func (r *PoliklinikRepository) Delete(ctx context.Context, id int64) error {
-	const q = `UPDATE poliklinik SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`
+	const q = `UPDATE poliklinik SET is_deleted = 1, deleted_at = ? WHERE id = ? AND is_deleted = 0`
 	res, err := r.db.ExecContext(ctx, q, time.Now(), id)
 	if err != nil {
 		return mapErr(err)

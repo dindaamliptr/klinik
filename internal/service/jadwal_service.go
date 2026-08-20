@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"klinik-antrian-api/internal/model"
 	"klinik-antrian-api/internal/repository"
@@ -24,13 +25,20 @@ type DokterLookup interface {
 	GetByID(ctx context.Context, id int64) (*model.Dokter, error)
 }
 
-type JadwalService struct {
-	repo   JadwalRepository
-	dokter DokterLookup
+// AntrianLookup adalah irisan kecil dari AntrianRepository yang dibutuhkan JadwalService
+// untuk menghitung sisa kuota jadwal pada tanggal tertentu.
+type AntrianLookup interface {
+	CountAktif(ctx context.Context, jadwalID int64, tanggal time.Time) (int, error)
 }
 
-func NewJadwalService(repo JadwalRepository, dokter DokterLookup) *JadwalService {
-	return &JadwalService{repo: repo, dokter: dokter}
+type JadwalService struct {
+	repo    JadwalRepository
+	dokter  DokterLookup
+	antrian AntrianLookup
+}
+
+func NewJadwalService(repo JadwalRepository, dokter DokterLookup, antrian AntrianLookup) *JadwalService {
+	return &JadwalService{repo: repo, dokter: dokter, antrian: antrian}
 }
 
 var jamRegexp = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
@@ -93,12 +101,48 @@ func (s *JadwalService) Create(ctx context.Context, in JadwalInput) (*model.Jadw
 	return j, nil
 }
 
-func (s *JadwalService) List(ctx context.Context, dokterID *int64) ([]model.JadwalDokter, error) {
-	return s.repo.List(ctx, dokterID)
+func (s *JadwalService) List(ctx context.Context, dokterID *int64, tanggal *time.Time) ([]model.JadwalDokter, error) {
+	items, err := s.repo.List(ctx, dokterID)
+	if err != nil {
+		return nil, err
+	}
+	if tanggal != nil {
+		for i := range items {
+			if err := s.isiSisaKuota(ctx, &items[i], *tanggal); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return items, nil
 }
 
-func (s *JadwalService) GetByID(ctx context.Context, id int64) (*model.JadwalDokter, error) {
-	return s.repo.GetByID(ctx, id)
+func (s *JadwalService) GetByID(ctx context.Context, id int64, tanggal *time.Time) (*model.JadwalDokter, error) {
+	j, err := s.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if tanggal != nil {
+		if err := s.isiSisaKuota(ctx, j, *tanggal); err != nil {
+			return nil, err
+		}
+	}
+	return j, nil
+}
+
+// isiSisaKuota menghitung sisa_kuota = kuota - jumlah antrian aktif (bukan batal) di tanggal
+// itu, lalu menempelkannya ke jadwal. Nilai minimum 0 (tidak pernah negatif) walau secara
+// teori nggak akan terjadi karena AmbilNomor sudah menolak begitu kuota penuh.
+func (s *JadwalService) isiSisaKuota(ctx context.Context, j *model.JadwalDokter, tanggal time.Time) error {
+	terpakai, err := s.antrian.CountAktif(ctx, j.ID, tanggal)
+	if err != nil {
+		return err
+	}
+	sisa := j.Kuota - terpakai
+	if sisa < 0 {
+		sisa = 0
+	}
+	j.SisaKuota = &sisa
+	return nil
 }
 
 func (s *JadwalService) Update(ctx context.Context, id int64, in JadwalInput) (*model.JadwalDokter, error) {

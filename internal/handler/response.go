@@ -10,6 +10,15 @@ import (
 	"klinik-antrian-api/internal/service"
 )
 
+type successResponse struct {
+	Message string `json:"message"`
+	Data    any    `json:"data"`
+}
+
+func respondSuccess(c *gin.Context, status int, message string, data any) {
+	c.JSON(status, successResponse{Message: message, Data: data})
+}
+
 func respondError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repository.ErrNotFound):

@@ -32,7 +32,7 @@ func (h *PoliklinikHandler) Create(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": p})
+	respondSuccess(c, http.StatusCreated, "poliklinik berhasil dibuat", p)
 }
 
 func (h *PoliklinikHandler) List(c *gin.Context) {
@@ -41,7 +41,7 @@ func (h *PoliklinikHandler) List(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items})
+	respondSuccess(c, http.StatusOK, "daftar poliklinik berhasil diambil", items)
 }
 
 func (h *PoliklinikHandler) Get(c *gin.Context) {
@@ -54,7 +54,7 @@ func (h *PoliklinikHandler) Get(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": p})
+	respondSuccess(c, http.StatusOK, "poliklinik berhasil diambil", p)
 }
 
 func (h *PoliklinikHandler) Update(c *gin.Context) {
@@ -72,7 +72,7 @@ func (h *PoliklinikHandler) Update(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": p})
+	respondSuccess(c, http.StatusOK, "poliklinik berhasil diperbarui", p)
 }
 
 func (h *PoliklinikHandler) Delete(c *gin.Context) {
@@ -84,5 +84,5 @@ func (h *PoliklinikHandler) Delete(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.Status(http.StatusNoContent)
+	respondSuccess(c, http.StatusOK, "poliklinik berhasil dihapus", nil)
 }

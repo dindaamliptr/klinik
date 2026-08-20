@@ -19,7 +19,7 @@ func NewTagihanRepository(db *sql.DB) *TagihanRepository {
 func (r *TagihanRepository) GetByID(ctx context.Context, id int64) (*model.Tagihan, error) {
 	const q = `
 		SELECT id, kunjungan_id, total, status, created_at, updated_at
-		FROM tagihan WHERE id = ?`
+		FROM tagihan WHERE id = ? AND is_deleted = 0`
 	var t model.Tagihan
 	err := r.db.QueryRowContext(ctx, q, id).Scan(&t.ID, &t.KunjunganID, &t.Total, &t.Status, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
@@ -38,7 +38,7 @@ func (r *TagihanRepository) Bayar(ctx context.Context, tagihanID int64, metode s
 	defer tx.Rollback()
 
 	var status model.TagihanStatus
-	err = tx.QueryRowContext(ctx, `SELECT status FROM tagihan WHERE id = ? FOR UPDATE`, tagihanID).Scan(&status)
+	err = tx.QueryRowContext(ctx, `SELECT status FROM tagihan WHERE id = ? AND is_deleted = 0 FOR UPDATE`, tagihanID).Scan(&status)
 	if err != nil {
 		return nil, nil, mapErr(err)
 	}
@@ -68,7 +68,7 @@ func (r *TagihanRepository) Bayar(ctx context.Context, tagihanID int64, metode s
 	var t model.Tagihan
 	err = tx.QueryRowContext(ctx, `
 		SELECT id, kunjungan_id, total, status, created_at, updated_at
-		FROM tagihan WHERE id = ?`, tagihanID,
+		FROM tagihan WHERE id = ? AND is_deleted = 0`, tagihanID,
 	).Scan(&t.ID, &t.KunjunganID, &t.Total, &t.Status, &t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, nil, mapErr(err)
@@ -78,4 +78,21 @@ func (r *TagihanRepository) Bayar(ctx context.Context, tagihanID int64, metode s
 		return nil, nil, err
 	}
 	return &t, p, nil
+}
+
+func (r *TagihanRepository) Delete(ctx context.Context, id int64) error {
+	const q = `UPDATE tagihan SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND is_deleted = 0`
+	now := time.Now()
+	res, err := r.db.ExecContext(ctx, q, now, now, id)
+	if err != nil {
+		return mapErr(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return mapErr(err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

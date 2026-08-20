@@ -37,7 +37,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": u})
+	respondSuccess(c, http.StatusCreated, "registrasi berhasil", u)
 }
 
 type loginRequest struct {
@@ -57,5 +57,21 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"access_token": token, "token_type": "Bearer", "user": u}})
+	respondSuccess(c, http.StatusOK, "login berhasil", gin.H{"access_token": token, "token_type": "Bearer", "user": u})
+}
+
+// Logout memverifikasi email+password (payload sama seperti Login), lalu membuat SEMUA
+// token JWT milik akun itu langsung tidak berlaku lagi -- berlaku sama untuk admin maupun
+// pasien, tidak perlu endpoint terpisah.
+func (h *AuthHandler) Logout(c *gin.Context) {
+	var req loginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "payload tidak valid: " + err.Error()})
+		return
+	}
+	if err := h.svc.Logout(c.Request.Context(), req.Email, req.Password); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondSuccess(c, http.StatusOK, "logout berhasil, semua sesi akun ini sudah tidak berlaku", nil)
 }

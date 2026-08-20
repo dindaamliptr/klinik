@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -16,8 +18,15 @@ const (
 	ContextEmail  = "user_email"
 )
 
-// Auth memverifikasi JWT bearer token dan menyimpan identitas pengguna ke gin.Context.
-func Auth(jwtSecret string) gin.HandlerFunc {
+// SessionChecker adalah kontrak minimum yang dibutuhkan Auth untuk menolak token yang
+// diterbitkan sebelum logout terakhir akun itu (lihat AuthHandler.Logout / AuthService.Logout).
+type SessionChecker interface {
+	IsSessionValid(ctx context.Context, userID int64, issuedAt time.Time) (bool, error)
+}
+
+// Auth memverifikasi JWT bearer token, menolak token dari sesi yang sudah di-logout, lalu
+// menyimpan identitas pengguna ke gin.Context.
+func Auth(jwtSecret string, sessions SessionChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		header := c.GetHeader("Authorization")
 		if header == "" || !strings.HasPrefix(header, "Bearer ") {
@@ -28,6 +37,15 @@ func Auth(jwtSecret string) gin.HandlerFunc {
 		claims, err := service.ParseToken(tokenStr, jwtSecret)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "token tidak valid atau kedaluwarsa"})
+			return
+		}
+		valid, err := sessions.IsSessionValid(c.Request.Context(), claims.UserID, claims.IssuedAt)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "terjadi kesalahan pada server"})
+			return
+		}
+		if !valid {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "sesi sudah logout, silakan login ulang"})
 			return
 		}
 		c.Set(ContextUserID, claims.UserID)

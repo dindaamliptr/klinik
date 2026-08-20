@@ -48,7 +48,7 @@ func (r *JadwalRepository) Create(ctx context.Context, j *model.JadwalDokter) er
 }
 
 func (r *JadwalRepository) List(ctx context.Context, dokterID *int64) ([]model.JadwalDokter, error) {
-	q := jadwalSelectList + ` WHERE (? IS NULL OR dokter_id = ?) ORDER BY id ASC`
+	q := jadwalSelectList + ` WHERE is_deleted = 0 AND (? IS NULL OR dokter_id = ?) ORDER BY id ASC`
 	rows, err := r.db.QueryContext(ctx, q, dokterID, dokterID)
 	if err != nil {
 		return nil, mapErr(err)
@@ -67,7 +67,7 @@ func (r *JadwalRepository) List(ctx context.Context, dokterID *int64) ([]model.J
 }
 
 func (r *JadwalRepository) GetByID(ctx context.Context, id int64) (*model.JadwalDokter, error) {
-	q := jadwalSelectList + ` WHERE id = ?`
+	q := jadwalSelectList + ` WHERE id = ? AND is_deleted = 0`
 	var j model.JadwalDokter
 	if err := scanJadwal(r.db.QueryRowContext(ctx, q, id), &j); err != nil {
 		return nil, mapErr(err)
@@ -79,7 +79,7 @@ func (r *JadwalRepository) Update(ctx context.Context, j *model.JadwalDokter) er
 	const q = `
 		UPDATE jadwal_dokter
 		SET dokter_id = ?, poliklinik_id = ?, hari = ?, jam_mulai = ?, jam_selesai = ?, kuota = ?, updated_at = ?
-		WHERE id = ?`
+		WHERE id = ? AND is_deleted = 0`
 	now := time.Now()
 	res, err := r.db.ExecContext(ctx, q, j.DokterID, j.PoliklinikID, j.Hari, j.JamMulai, j.JamSelesai, j.Kuota, now, j.ID)
 	if err != nil {
@@ -93,12 +93,16 @@ func (r *JadwalRepository) Update(ctx context.Context, j *model.JadwalDokter) er
 		return ErrNotFound
 	}
 	j.UpdatedAt = now
+	if err := r.db.QueryRowContext(ctx, `SELECT created_at FROM jadwal_dokter WHERE id = ?`, j.ID).Scan(&j.CreatedAt); err != nil {
+		return mapErr(err)
+	}
 	return nil
 }
 
 func (r *JadwalRepository) Delete(ctx context.Context, id int64) error {
-	const q = `DELETE FROM jadwal_dokter WHERE id = ?`
-	res, err := r.db.ExecContext(ctx, q, id)
+	const q = `UPDATE jadwal_dokter SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND is_deleted = 0`
+	now := time.Now()
+	res, err := r.db.ExecContext(ctx, q, now, now, id)
 	if err != nil {
 		return mapErr(err)
 	}

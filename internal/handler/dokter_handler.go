@@ -16,9 +16,11 @@ func NewDokterHandler(svc *service.DokterService) *DokterHandler {
 	return &DokterHandler{svc: svc}
 }
 
+// dokterRequest tidak punya no_str: nomor STR dibuat otomatis oleh server saat dokter baru
+// dibuat (lihat DokterService.Create) dan tidak pernah berubah lewat Update, jadi tidak
+// diminta lewat request sama sekali.
 type dokterRequest struct {
 	Nama         string `json:"nama" binding:"required"`
-	NoSTR        string `json:"no_str" binding:"required"`
 	PoliklinikID string `json:"poliklinik_id" binding:"required"`
 }
 
@@ -33,12 +35,12 @@ func (h *DokterHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 		return
 	}
-	d, err := h.svc.Create(c.Request.Context(), service.DokterInput{Nama: req.Nama, NoSTR: req.NoSTR, PoliklinikID: poliID})
+	d, err := h.svc.Create(c.Request.Context(), service.DokterInput{Nama: req.Nama, PoliklinikID: poliID})
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"data": d})
+	respondSuccess(c, http.StatusCreated, "dokter berhasil dibuat", d)
 }
 
 func (h *DokterHandler) List(c *gin.Context) {
@@ -56,7 +58,7 @@ func (h *DokterHandler) List(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": items})
+	respondSuccess(c, http.StatusOK, "daftar dokter berhasil diambil", items)
 }
 
 func (h *DokterHandler) Get(c *gin.Context) {
@@ -69,7 +71,7 @@ func (h *DokterHandler) Get(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": d})
+	respondSuccess(c, http.StatusOK, "dokter berhasil diambil", d)
 }
 
 func (h *DokterHandler) Update(c *gin.Context) {
@@ -87,12 +89,12 @@ func (h *DokterHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "poliklinik_id tidak valid"})
 		return
 	}
-	d, err := h.svc.Update(c.Request.Context(), id, service.DokterInput{Nama: req.Nama, NoSTR: req.NoSTR, PoliklinikID: poliID})
+	d, err := h.svc.Update(c.Request.Context(), id, service.DokterInput{Nama: req.Nama, PoliklinikID: poliID})
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": d})
+	respondSuccess(c, http.StatusOK, "dokter berhasil diperbarui", d)
 }
 
 func (h *DokterHandler) Delete(c *gin.Context) {
@@ -104,5 +106,5 @@ func (h *DokterHandler) Delete(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	c.Status(http.StatusNoContent)
+	respondSuccess(c, http.StatusOK, "dokter berhasil dihapus", nil)
 }

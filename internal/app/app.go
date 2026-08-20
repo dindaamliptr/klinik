@@ -22,10 +22,10 @@ func BuildRouter(db *sql.DB, jwtSecret string, jwtExpiry time.Duration) *gin.Eng
 	antrianRepo := repository.NewAntrianRepository(db)
 	tagihanRepo := repository.NewTagihanRepository(db)
 
-	authSvc := service.NewAuthService(userRepo, jwtSecret, jwtExpiry)
+	authSvc := service.NewAuthService(userRepo, userRepo, jwtSecret, jwtExpiry)
 	poliklinikSvc := service.NewPoliklinikService(poliklinikRepo)
-	dokterSvc := service.NewDokterService(dokterRepo)
-	jadwalSvc := service.NewJadwalService(jadwalRepo, dokterRepo)
+	dokterSvc := service.NewDokterService(dokterRepo, poliklinikRepo)
+	jadwalSvc := service.NewJadwalService(jadwalRepo, dokterRepo, antrianRepo)
 	antrianSvc := service.NewAntrianService(antrianRepo)
 	tagihanSvc := service.NewTagihanService(tagihanRepo)
 
@@ -38,5 +38,5 @@ func BuildRouter(db *sql.DB, jwtSecret string, jwtExpiry time.Duration) *gin.Eng
 		Tagihan:    handler.NewTagihanHandler(tagihanSvc),
 	}
 
-	return router.New(handlers, jwtSecret)
+	return router.New(handlers, jwtSecret, userRepo)
 }
